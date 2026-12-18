@@ -1,5 +1,57 @@
 # Changelog
 
+## 3.7.0 — Production Hardening (Phase 1)
+
+### Security
+- **JWT startup guard**: `APP_ENV=production` now refuses to start when `NEXUS_JWT_SECRET`
+  is missing, empty, the placeholder `change-me-in-production`, or shorter than 32
+  characters (`osint_core.auth.ensure_secure_jwt_secret`, enforced at import and in the
+  ASGI lifespan).
+- **Distributed rate limiting**: the in-memory `_RATE` dict was replaced by a sliding-window
+  limiter with a Redis sorted-set implementation (shared across replicas when
+  `NEXUS_USE_CELERY=true`) and a transparent in-memory fallback for development and for
+  Redis outages. Budget configurable via `NEXUS_RATE_LIMIT_PER_MINUTE` (default 120/min).
+- `dnspython` 2.9.1 → 2.9.2 (CVE-2026-128089) so `pip-audit` stays green.
+- LICENSE relicensed from Sayanox v1.1 to the **Apache License, Version 2.0**.
+
+### Database & migrations
+- **PostgreSQL is the recommended production database** (SQLite remains the dev default):
+  `osint_core/persistence.py` now supports both engines behind one API — `?`→`%s`
+  placeholder translation, psycopg dict-rows with `sqlite3.Row`-compatible integer
+  indexing, portable `ON CONFLICT` upserts replacing SQLite-only `INSERT OR IGNORE` /
+  `INSERT OR REPLACE`, and an idempotent shared schema script.
+- Added **Alembic** migrations (`backend/alembic/`, revision `0001_initial`) with an
+  `env.py` that resolves `DATABASE_URL`/`NEXUS_DB_BACKEND`; verified upgrade↔downgrade
+  round-trip. Dependencies: `alembic`, `psycopg[binary]`, `SQLAlchemy`.
+- `docker-compose.production.yml`: new health-gated **PostgreSQL 16** service, backend/worker
+  wired to `DATABASE_URL` with `APP_ENV=production` defaults.
+
+### Operations
+- **Qdrant healthcheck** (`/dev/tcp` probe) plus `depends_on: service_healthy` in
+  production compose; backend also waits for healthy PostgreSQL.
+- **No more `:latest`**: built images default to the pinned `IMAGE_TAG=2.0.0`
+  (configurable, documented in `.env.example`).
+- **Audit export**: `GET /api/v1/platform/audit/export?format=json|csv` and the canonical
+  alias `GET /api/audit/export` stream the hash-chained audit log oldest-first; exports
+  require `audit:read` and are themselves recorded as `audit.export` events.
+
+### Testing & CI
+- `pytest-cov` wired into `backend/pyproject.toml`: every run reports coverage and
+  enforces `--cov-fail-under=70` (current: ~78%). `codecov.yml` mirrors the target and
+  CI uploads `coverage.xml` via `codecov/codecov-action` (non-blocking).
+- New `backend/requirements-dev.txt` (pytest + pytest-cov); CI and `make ci-backend`
+  updated accordingly (compileall now skips `.venv`).
+- ~60 new tests: full **API smoke suite driving all 116 endpoints** through the real ASGI
+  app (auth/RBAC/rate-limit/WebSocket paths included, external services faked), JWT
+  hardening (incl. import-guard subprocess checks), rate-limiter unit + middleware 429
+  e2e, audit export units, dual-backend persistence units (injected fake psycopg
+  connection), Memgraph/Qdrant client units with fakes, and Celery task units.
+
+### Documentation
+- New `docs/ARCHITECTURE.md`; `docs/SECURITY_BOUNDARIES.md` documents the production
+  hardening controls; README updates for the license, PostgreSQL/Alembic workflow,
+  rate limiting, audit export, coverage gate and pinned images.
+
 ## 3.6.0 — CI/CD Hardening & Dependency Upgrade
 
 ### Pipeline

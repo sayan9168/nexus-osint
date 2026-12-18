@@ -10,7 +10,7 @@
 - SSRF-oriented protection against private/special-use destinations
 
 ## Evidence & integrity
-- Persistent SQLite case storage
+- Persistent case storage (SQLite for development, PostgreSQL + Alembic for production)
 - Targets, notes and evidence attached to cases
 - UTC observation timestamps
 - Confidence values

@@ -14,7 +14,9 @@ Everything in this document is enforced by workflows in `.github/workflows/`.
 Branch protection should require **`CI gate`**. It fans in every other job,
 so new jobs are covered without touching the rule:
 
-- `backend` — byte-compile, `pytest`, `pip-audit` (fails on known CVEs)
+- `backend` — byte-compile, `pytest` with the ≥70% coverage gate
+  (`--cov-fail-under=70` from `backend/pyproject.toml`), Codecov upload
+  (non-blocking), `pip-audit` (fails on known CVEs)
 - `frontend` — `npm ci`, ESLint, `tsc --noEmit`, `next build`, `npm audit`
   (production and full tree, failing at `high`)
 - `agent` — byte-compile and dependency-graph resolution for the agent service

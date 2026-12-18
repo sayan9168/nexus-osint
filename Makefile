@@ -43,7 +43,7 @@ memgraph-console:
 ci: ci-backend ci-frontend ci-agent ci-docker
 
 ci-backend:
-	cd backend && $(PY) -m compileall -q . && $(PY) -m pytest -q
+	cd backend && $(PY) -m compileall -q -x '(\.venv|__pycache__)' . && $(PY) -m pytest -q
 
 ci-frontend:
 	cd frontend && $(NPM) ci --no-audit --no-fund \

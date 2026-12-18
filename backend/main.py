@@ -1,6 +1,6 @@
 """NEXUS-OSINT application entry point."""
 from contextlib import asynccontextmanager
-import os,time
+import os
 import structlog
 from fastapi import FastAPI,Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,12 +10,15 @@ from db.memgraph import get_memgraph
 from api.app import create_router
 from api.websocket.graph_ws import router as ws_router
 from api.routes.auth import router as auth_router
-from osint_core.auth import bootstrap_admin,decode_session
+from osint_core.auth import bootstrap_admin,decode_session,ensure_secure_jwt_secret
 from osint_core.rbac import allowed
+from osint_core.ratelimit import shared_limiter
 logger=structlog.get_logger(__name__);settings=get_settings()
 @asynccontextmanager
 async def lifespan(app:FastAPI):
- logger.info("app.starting",version=settings.APP_VERSION);bootstrap_admin();memgraph=None
+ logger.info("app.starting",version=settings.APP_VERSION)
+ ensure_secure_jwt_secret()  # 1.1: refuse default JWT secret under APP_ENV=production
+ bootstrap_admin();memgraph=None
  try:
   memgraph=await get_memgraph();logger.info("app.memgraph_connected")
  except Exception as exc:
@@ -27,7 +30,6 @@ async def lifespan(app:FastAPI):
 app=FastAPI(title=settings.APP_NAME,version=settings.APP_VERSION,description="AI-Native OSINT & 3D Link Analysis Platform",lifespan=lifespan)
 origins=[x.strip() for x in os.getenv("NEXUS_CORS_ORIGINS","http://localhost:3000").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware,allow_origins=origins,allow_credentials=True,allow_methods=["GET","POST","PUT","PATCH","DELETE","OPTIONS"],allow_headers=["Authorization","Content-Type"],max_age=600)
-_RATE={}
 def permission_for(path,method):
  if path.endswith("/audit"):return "audit:read"
  if "/jobs" in path:return "job:run"
@@ -48,12 +50,14 @@ async def security_middleware(request:Request,call_next):
   except ValueError as exc:return JSONResponse({"detail":str(exc)},status_code=401)
   permission=permission_for(path,request.method)
   if permission and not allowed(user.get("role",""),permission):return JSONResponse({"detail":"Insufficient role"},status_code=403)
-  key=request.client.host if request.client else "unknown";now=time.monotonic();recent=[t for t in _RATE.get(key,[]) if now-t<60]
-  if len(recent)>=120:return JSONResponse({"detail":"rate limit exceeded"},status_code=429)
-  recent.append(now);_RATE[key]=recent
+  key=request.client.host if request.client else "unknown"
+  if not shared_limiter().hit(key):return JSONResponse({"detail":"rate limit exceeded"},status_code=429)
  response=await call_next(request)
  response.headers["X-Content-Type-Options"]="nosniff";response.headers["X-Frame-Options"]="DENY";response.headers["Referrer-Policy"]="no-referrer";response.headers["Content-Security-Policy"]="default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
  return response
 app.include_router(auth_router,prefix="/api/v1/auth",tags=["Authentication"]);app.include_router(create_router(),prefix="/api/v1");app.include_router(ws_router)
+# 1.8: canonical audit export path (mirrors /api/v1/platform/audit/export)
+from api.routes.platform_ext import audit_export as _audit_export
+app.add_api_route("/api/audit/export",_audit_export,methods=["GET"],tags=["Audit"])
 @app.get("/health")
 async def health_check():return {"status":"healthy","service":settings.APP_NAME,"version":settings.APP_VERSION}

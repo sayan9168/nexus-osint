@@ -6,7 +6,7 @@
 
 A security-focused, open-source intelligence platform for authorized investigations. NEXUS-OSINT combines case management, evidence provenance, public-source collection, relationship analysis, 3D visualization, spatial intelligence, and reproducible reporting in one investigation workspace.
 
-[![License](https://img.shields.io/badge/License-Sayanox%20v1.1-cyan)](./LICENSE)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue)](./LICENSE)
 [![Backend](https://img.shields.io/badge/Backend-FastAPI-009688)](https://fastapi.tiangolo.com/)
 [![Frontend](https://img.shields.io/badge/Frontend-Next.js-111111)](https://nextjs.org/)
 [![Language](https://img.shields.io/badge/Language-Python%203.11%2B-3776AB)](https://www.python.org/)
@@ -164,7 +164,7 @@ The platform includes:
 - Structured logging
 - CORS allowlisting
 - Request-size controls
-- Rate limiting
+- Distributed sliding-window rate limiting (Redis when Celery/Redis is enabled, in-memory fallback for dev)
 - Security headers and CSP
 - Public-address/SSRF preflight controls for network collectors
 - Health and platform metrics endpoints
@@ -214,7 +214,7 @@ The repository also contains extension foundations for plugins, workflows, analy
 | API | FastAPI / Python 3.11+ |
 | Validation | Pydantic |
 | HTTP | HTTPX |
-| Database | SQLite persistence layer with WAL/foreign-key support |
+| Database | SQLite (dev default) / PostgreSQL (production) via one portable persistence layer, Alembic migrations |
 | Jobs | ThreadPoolExecutor with optional Celery + Redis |
 | Authentication | JWT + password hashing |
 | Frontend | Next.js + TypeScript |
@@ -347,7 +347,10 @@ Start from the supplied template:
 cp .env.example .env
 ```
 
-Important settings include JWT configuration, CORS origins, database location, optional Redis/Celery settings, and optional public-source credentials.
+Important settings include `APP_ENV` (development/production), JWT configuration, CORS origins,
+database backend (`NEXUS_DB_BACKEND` / `DATABASE_URL`), rate-limit budget
+(`NEXUS_RATE_LIMIT_PER_MINUTE`), image tag (`IMAGE_TAG`), optional Redis/Celery settings, and
+optional public-source credentials.
 
 Never commit secrets to Git.
 
@@ -360,6 +363,23 @@ For a production-style local environment:
 ```bash
 docker compose -f docker-compose.production.yml up --build
 ```
+
+Production compose defaults (all overridable via `.env`):
+
+- **PostgreSQL 16** is the database (`NEXUS_DB_BACKEND=postgresql`, `DATABASE_URL` injected
+  automatically). Apply the versioned schema before first start:
+
+  ```bash
+  docker compose -f docker-compose.production.yml exec backend alembic upgrade head
+  ```
+
+  SQLite remains the zero-dependency default for local development.
+- `APP_ENV=production` — the backend **refuses to start** with a default or short
+  `NEXUS_JWT_SECRET` (generate one with `python -c "import secrets; print(secrets.token_urlsafe(48))"`).
+- Container images are pinned via `IMAGE_TAG` (never `:latest`) — set it to a release
+  tag or commit SHA.
+- Redis-backed distributed rate limiting and Celery job dispatch are enabled by default
+  (`NEXUS_USE_CELERY=true`).
 
 For a Celery worker when Redis/Celery execution is enabled:
 
@@ -431,6 +451,10 @@ The API is organized into versioned functional areas.
 /api/v1/platform/cases/{case_id}/export.json
 /api/v1/platform/jobs
 /api/v1/platform/metrics
+/api/v1/platform/audit
+/api/v1/platform/audit/verify
+/api/v1/platform/audit/export?format=json|csv
+/api/audit/export?format=json|csv          (alias)
 ```
 
 ### V3
@@ -534,16 +558,17 @@ NEXUS is designed for **authorized, public-source intelligence work**.
 
 ### Included safeguards
 
-- JWT authentication
+- JWT authentication with **startup enforcement**: `APP_ENV=production` refuses a default,
+  missing, or short (`< 32` chars) `NEXUS_JWT_SECRET`
 - RBAC permissions
 - Case authorization checks
-- Audit logging
+- Audit logging (tamper-evident hash chain) with JSON/CSV export
 - Evidence provenance
 - Hash-based evidence snapshots
 - Bounded network timeouts
 - Result-size limits
 - Request-size controls
-- Rate limiting
+- Distributed sliding-window rate limiting (Redis in production, in-memory for dev)
 - CORS allowlisting
 - Security headers/CSP
 - SSRF/public-address preflight for applicable collectors
@@ -629,8 +654,12 @@ Run backend tests from the backend directory:
 
 ```bash
 cd backend
+pip install -r requirements-dev.txt   # pytest + pytest-cov
 pytest -q
 ```
+
+Every `pytest` run enforces the coverage gate (`--cov-fail-under=70`, currently ~78%);
+coverage is reported to the terminal, `backend/coverage.xml`, and Codecov on CI.
 
 Compile-check Python modules when making low-level changes:
 
@@ -659,7 +688,7 @@ make audit   # pip-audit + npm audit
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `NEXUS-OSINT CI` | push, PR, manual | Byte-compile + `pytest` + `pip-audit` (backend), ESLint + `tsc` + `next build` + `npm audit` (frontend), agent compile check, compose validation and cached image builds, funnelled into a single `CI gate` check |
+| `NEXUS-OSINT CI` | push, PR, manual | Byte-compile + `pytest` with a ≥70% coverage gate + `pip-audit` + Codecov upload (backend), ESLint + `tsc` + `next build` + `npm audit` (frontend), agent compile check, compose validation and cached image builds, funnelled into a single `CI gate` check |
 | `NEXUS-OSINT CD` | tag `v*.*.*` | Publishes backend/frontend images to GHCR with SBOM + provenance, Trivy scan, GitHub release |
 | `CodeQL` | push, PR, weekly | Static analysis for Python and TypeScript |
 | `Security` | PR, weekly | Dependency review, scheduled `pip-audit` / `npm audit`, advisory agent audit |
@@ -753,7 +782,15 @@ Please open an issue before large architectural changes so the design can be dis
 
 ## License
 
-NEXUS-OSINT is distributed under the repository's **Sayanox v1.1** license. See [`LICENSE`](./LICENSE) for the complete terms.
+NEXUS-OSINT is distributed under the **Apache License, Version 2.0**. See [`LICENSE`](./LICENSE) for the complete terms.
+
+```
+Copyright (c) 2026 Sayan (sayan9168)
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+```
 
 ---
 

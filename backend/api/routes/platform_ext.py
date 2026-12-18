@@ -1,8 +1,12 @@
 from __future__ import annotations
-from fastapi import APIRouter, HTTPException, Depends
+import csv
+import io
+import json
+from fastapi import APIRouter, HTTPException, Depends, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from api.security import require_permission
-from osint_core.audit import list_events, record, verify_chain
+from osint_core.audit import EXPORT_COLUMNS, export_events, list_events, record, verify_chain
 from osint_core.jobs import enqueue, list_jobs, status, cancel
 from osint_core.models import EntityType
 from osint_core.plugins import list_plugins, health
@@ -65,3 +69,37 @@ def audit(limit: int = 100, user=Depends(require_permission("audit:read"))):
 @router.get("/audit/verify")
 def audit_verify(user=Depends(require_permission("audit:read"))):
     return verify_chain()
+
+
+def render_audit_export(fmt: str, limit: int, actor: str) -> Response:
+    """Render the tamper-evident audit log as JSON or CSV (oldest-first)."""
+    fmt = (fmt or "json").strip().lower()
+    if fmt not in {"json", "csv"}:
+        raise HTTPException(400, "format must be json or csv")
+    events = export_events(limit)
+    record("audit.export", actor, "audit", {"format": fmt, "count": len(events)})
+    if fmt == "json":
+        return Response(
+            content=json.dumps({"events": events, "count": len(events)}),
+            media_type="application/json",
+            headers={"Content-Disposition": f'attachment; filename="nexus-audit-export.json"'},
+        )
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=list(EXPORT_COLUMNS), extrasaction="ignore")
+    writer.writeheader()
+    writer.writerows(events)
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="nexus-audit-export.csv"'},
+    )
+
+
+@router.get("/audit/export")
+def audit_export(
+    format: str = Query(default="json"),
+    limit: int = Query(default=10000, ge=1, le=100000),
+    user=Depends(require_permission("audit:read")),
+):
+    """GET /api/v1/platform/audit/export?format=json|csv — export the audit log."""
+    return render_audit_export(format, limit, user["username"])

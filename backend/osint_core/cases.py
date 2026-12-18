@@ -28,14 +28,14 @@ class CaseStore:
   rows=db.execute("SELECT * FROM cases WHERE id=?",(case_id,));return self._hydrate(rows[0]) if rows else None
  def add_target(self,case_id:str,target:str)->Case|None:
   if not self.get(case_id):return None
-  db.insert("INSERT OR IGNORE INTO targets(case_id,target) VALUES(?,?)",(case_id,target));return self.get(case_id)
+  db.insert("INSERT INTO targets(case_id,target) VALUES(?,?) ON CONFLICT DO NOTHING",(case_id,target));return self.get(case_id)
  def add_note(self,case_id:str,body:str)->Case|None:
   if not self.get(case_id):return None
   note=CaseNote(body=body);db.insert("INSERT INTO notes VALUES(?,?,?,?)",(note.id,case_id,note.body,note.created_at.isoformat()));return self.get(case_id)
  def add_evidence(self,case_id:str,evidence:Evidence)->Case|None:
   if not self.get(case_id):return None
   payload=json_dumps(evidence.data);provenance=hashlib.sha256((evidence.source+"|"+evidence.target+"|"+evidence.observed_at.isoformat()+"|"+payload).encode()).hexdigest();evidence.provenance_hash=provenance
-  db.insert("INSERT OR IGNORE INTO evidence VALUES(?,?,?,?,?,?,?,?,?)",(evidence.id,case_id,evidence.source,evidence.target,evidence.observed_at.isoformat(),payload,evidence.confidence,evidence.notes,provenance));return self.get(case_id)
+  db.insert("INSERT INTO evidence(id,case_id,source,target,observed_at,data_json,confidence,notes,provenance_hash) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",(evidence.id,case_id,evidence.source,evidence.target,evidence.observed_at.isoformat(),payload,evidence.confidence,evidence.notes,provenance));return self.get(case_id)
  def close(self,case_id:str)->Case|None:
   if not self.get(case_id):return None
   db.insert("UPDATE cases SET status='closed',workflow='closed' WHERE id=?",(case_id,));return self.get(case_id)

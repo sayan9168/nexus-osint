@@ -7,9 +7,37 @@ import jwt
 from jwt import InvalidTokenError
 from .persistence import db, json_dumps
 
-JWT_SECRET = os.getenv("NEXUS_JWT_SECRET", "change-me-in-production")
+DEFAULT_JWT_SECRET = "change-me-in-production"
+JWT_SECRET = os.getenv("NEXUS_JWT_SECRET", DEFAULT_JWT_SECRET)
 JWT_ALG = "HS256"
 SESSION_MINUTES = int(os.getenv("NEXUS_SESSION_MINUTES", "480"))
+MIN_SECRET_LENGTH = 32
+
+
+def ensure_secure_jwt_secret(app_env: str | None = None, secret: str | None = None) -> None:
+    """Refuse to run with an insecure JWT secret when APP_ENV=production.
+
+    The default/placeholder secret, an empty secret, or any secret shorter
+    than 32 bytes blocks startup with a RuntimeError. Development keeps the
+    permissive behaviour so local setups and tests stay friction-free.
+    """
+    env = (app_env if app_env is not None else os.getenv("APP_ENV", "development")).strip().lower()
+    value = JWT_SECRET if secret is None else secret
+    if env not in {"production", "prod"}:
+        return
+    if not value or value == DEFAULT_JWT_SECRET or len(value) < MIN_SECRET_LENGTH:
+        raise RuntimeError(
+            "NEXUS_JWT_SECRET must be set to a unique value of at least "
+            f"{MIN_SECRET_LENGTH} characters when APP_ENV={env} "
+            f"(refusing default/placeholder secret {DEFAULT_JWT_SECRET!r}). "
+            "Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+        )
+
+
+# Fail fast: importing this module under a production APP_ENV with an
+# insecure secret must abort before the application can serve traffic.
+if os.getenv("APP_ENV", "").strip().lower() in {"production", "prod"}:
+    ensure_secure_jwt_secret()
 
 def _hash(password: str, salt: bytes | None = None) -> tuple[str, str]:
     salt = salt or os.urandom(16)

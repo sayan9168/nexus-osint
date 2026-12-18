@@ -6,11 +6,32 @@ NEXUS-OSINT is designed for authorized security research and public-source intel
 
 The project does **not** implement credential theft, password/token/session capture,
 private-account access, exploitation of vulnerabilities, stealth/evasion controls,
-or indiscriminate mass profiling.
+nor indiscriminate mass profiling.
 
 These exclusions are deliberate. The platform can still support serious authorized
 work through scoped collection, evidence provenance, audit logging, RBAC policy
 primitives, background jobs, graph analysis, and deterministic reporting.
+
+## Production hardening controls
+
+- **JWT secret enforcement** — with `APP_ENV=production`, application startup raises
+  `RuntimeError` when `NEXUS_JWT_SECRET` is missing, empty, the placeholder default
+  `change-me-in-production`, or shorter than 32 characters. The check runs both at
+  import time and again in the ASGI lifespan.
+- **Distributed rate limiting** — authenticated requests are budgeted per client IP
+  (default 120/min, `NEXUS_RATE_LIMIT_PER_MINUTE`). When `NEXUS_USE_CELERY=true` the
+  window is a Redis sorted set shared by every replica; Redis outages degrade to the
+  in-memory window instead of failing closed or open. Development keeps the
+  dependency-free in-memory implementation.
+- **Database separation** — production compose runs PostgreSQL 16 (health-gated) with
+  schema managed by Alembic migrations; SQLite remains a local-development default so
+  production credentials are never required to run the test suite.
+- **Pinned images** — compose files never reference `:latest`; locally built images
+  are pinned through `IMAGE_TAG` and base images use explicit version tags.
+- **Audit export** — the tamper-evident audit log can be exported as JSON or CSV
+  (`GET /api/audit/export?format=json|csv`, alias under `/api/v1/platform/audit/export`).
+  Exports require the `audit:read` permission and are themselves recorded as
+  `audit.export` events.
 
 ## Safe extension rules
 
@@ -19,5 +40,12 @@ terms and rate limits, avoid authentication bypass, and return attributable evid
 Deployments should put real authentication and authorization in front of the API;
 the included RBAC module is a policy primitive, not an identity provider.
 
-Background jobs are currently process-local. Production deployments should replace
-that queue with a durable worker system before relying on it for long-running work.
+Background jobs run in-process for development and through Celery + Redis when
+`NEXUS_USE_CELERY=true` (the production compose file wires this up). Either way every
+job still records evidence with source, timestamp, confidence and provenance hash,
+and every collection action is written to the audit log.
+
+All outbound collection must flow through the source-registry adapters so attribution,
+rate limits, and SSRF preflight checks stay intact. Active/credentialed scanning is
+out of scope unless an adapter is explicitly added, gated, consent-checked and
+audited (Phase 5 of the roadmap).
