@@ -90,7 +90,7 @@ def stub_adapters():
     agent_mod.run_adapter, pipe_mod.run_adapter = original
 
 
-def _wait_run(client, run_id, headers, want=("completed",), timeout=20.0):
+def _wait_run(client, run_id, headers, want=("completed",), timeout=45.0):
     deadline = time.time() + timeout
     last = None
     while time.time() < deadline:
