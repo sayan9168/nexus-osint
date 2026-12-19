@@ -39,6 +39,8 @@ def permission_for(path,method):
  if path.startswith("/api/v1/investigation-graph") or path.startswith("/api/v1/graph"):return "graph:read"
  # Automation Engine (Phase 2): writes dispatch/cancel runs; reads are case reads
  if path.startswith("/api/v1/agents"):return "job:run" if method=="POST" else "case:read"
+ # Phase 3 analytics: resolution, identity correlation and scoring explain are read-only
+ if path.startswith("/api/v1/scoring") or path.startswith("/api/v1/identity") or path.startswith("/api/v1/entities/resolve"):return "case:read"
  return None
 @app.middleware("http")
 async def security_middleware(request:Request,call_next):

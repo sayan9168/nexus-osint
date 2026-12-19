@@ -1,0 +1,20 @@
+# Brand and identity abuse rules — require playbook params.brand.
+- name: brand_lookalikes
+  description: Domains at edit distance <= 2 from the brand are candidate typosquats.
+  predicate: lookalike_domain
+  severity: high
+  confidence: 0.8
+
+- name: identity_lookalikes
+  description: Username handles that mimic the brand root name.
+  predicate: lookalike_username
+  severity: medium
+  confidence: 0.65
+
+- name: cert_name_exposure
+  description: Large certificate-transparency sets expand the attack surface.
+  predicate: subdomain_expansion
+  severity: info
+  confidence: 0.7
+  params:
+    subdomain_threshold: "10"

@@ -736,7 +736,10 @@ NEXUS follows these principles:
 - [x] Publisher/subscriber follow-up pipeline (bounded depth + budget)
 - [x] Pre-categorized YAML playbooks (brand protection, phishing, exposed AI infra)
 - [x] Human-in-the-loop evidence verification (confirm/reject → bounded confidence)
-- [ ] Cross-case entity resolution
+- [x] 15+ YAML correlation rules over named predicates (18 shipped)
+- [x] Entity resolution (deterministic canonicalization + alias-preserving clusters)
+- [x] Cross-platform identity correlation (bounded, explainable confidence)
+- [x] Multi-factor confidence scoring with factor-by-factor explain API
 - [ ] LLM-assisted playbook authoring
 
 ### Spatial Platform

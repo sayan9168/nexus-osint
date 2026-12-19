@@ -35,6 +35,18 @@
   feedback history, bounded confidence adjustment (+0.15 / −0.30)
 - Celery dispatch when `NEXUS_USE_CELERY=true`, bounded thread pool otherwise
 
+## Correlation & resolution (Phase 3)
+- 18 named correlation predicates composed into 18 shared YAML rules
+  (web exposure, DNS/registration, brand abuse, evidence quality, scope safety)
+- Playbooks reference rules by name (`rule_names`) with per-rule param overrides
+- Entity resolution: IDNA/IPv6/URL canonicalization, alias-preserving clusters,
+  never merges across types (`POST /api/v1/entities/resolve`)
+- Cross-platform identity correlation: conservative link weights,
+  handle-collision penalty, per-cluster link breakdowns
+  (`POST /api/v1/identity/correlate`)
+- Multi-factor confidence model (base × trust × corroboration × recency + HITL)
+  with factor-by-factor explain API (`POST /api/v1/scoring/explain`)
+
 ## Reporting & export
 - Deterministic Markdown reports
 - Deterministic HTML reports

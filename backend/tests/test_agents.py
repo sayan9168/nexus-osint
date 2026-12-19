@@ -106,8 +106,8 @@ def test_extract_entities_deduplicates_and_types_targets():
     assert ("domain", "shop.example.com") in entities
     assert ("domain", "example.com") in entities
     assert ("ip", "93.184.216.34") in entities
-    # the observation target itself is typed by source
-    assert ("url", "https://shop.example.com") in entities
+    # the observation target itself is typed by source (canonical form adds "/")
+    assert ("url", "https://shop.example.com/") in entities
 
 
 # ── confidence adjustment (HITL) ─────────────────────────────────────────────

@@ -55,6 +55,28 @@ primitives, background jobs, graph analysis, and deterministic reporting.
   unvalidated correlation to proof. Every verdict is audit-logged as
   `evidence.verify`.
 
+## Correlation & resolution controls (Phase 3)
+
+- **Deterministic resolution only** — entity resolution is byte-exact
+  canonicalization within a type; there is no fuzzy matching, no probabilistic
+  merging, no cross-type merges, and aliases are always retained. It cannot be
+  used to argue that two *different* people or hosts are the same thing.
+- **Identity correlation is analytical, not collectory** — the correlator only
+  processes observations an operator supplied or that already exist as case
+  evidence. It performs no collection, no account access, no covert tracking
+  and no cross-user profiling; biometrics/facial recognition remain out of
+  scope. Link weights are conservative (a shared handle alone is worth 0.60,
+  never enough to silently equate identities), conflicting emails on the same
+  handle *lower* confidence, and every cluster exposes its link breakdown.
+- **Scores are leads, not proof** — confidence outputs (findings, identity
+  clusters, scoring explain) are bounded to [0, 1], fully explainable factor
+  by factor, and labelled as unvalidated until an analyst verdict is recorded.
+  Only the HITL `POST /api/v1/evidence/{id}/verify` path persists a confidence
+  change, and it stays bounded (+0.15 / −0.30).
+- **Named rules only** — the 18-rule YAML library references a fixed predicate
+  registry; playbook authors cannot inject code, imports or eval expressions
+  through rule files.
+
 ## Safe extension rules
 
 Plugins should collect only public or explicitly authorized data, respect provider

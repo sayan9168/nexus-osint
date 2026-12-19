@@ -21,6 +21,7 @@ from typing import Any
 from uuid import uuid4
 
 from osint_core.models import Evidence
+from osint_core.scoring import DEFAULT_TRUST, SOURCE_TRUST, confidence_breakdown
 
 from .adapters import run_adapter
 from .correlator import FindingContext, evaluate_rules
@@ -30,23 +31,6 @@ from .playbooks import Playbook
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-# Average trust per source; unknown sources get a conservative default.
-SOURCE_TRUST: dict[str, float] = {
-    "system-dns": 0.9,
-    "rdap.org": 0.95,
-    "dns-rdap": 0.9,
-    "crt.sh": 0.9,
-    "tls": 0.85,
-    "http-head": 0.75,
-    "url-preflight": 0.7,
-    "reverse-dns": 0.8,
-    "validator": 0.6,
-    "scope": 0.9,
-    "whois": 0.8,
-}
-DEFAULT_TRUST = 0.5
 
 
 @dataclass
@@ -121,7 +105,7 @@ class CorrelatorAgent:
     async def run(self, ctx: RunContext) -> None:
         finding_ctx = FindingContext(
             playbook=ctx.playbook, evidence=ctx.evidence, entities=ctx.entities,
-            params=ctx.playbook.params,
+            params=ctx.playbook.params, target=ctx.target, target_type=ctx.target_type,
         )
         ctx.findings = evaluate_rules(finding_ctx)
         ctx.emit(self.name, f"{len(ctx.findings)} finding(s) from {len(ctx.playbook.correlation_rules)} rule(s)")
@@ -131,17 +115,33 @@ class AnalystAgent:
     name = "analyst"
 
     async def run(self, ctx: RunContext) -> None:
+        now = datetime.now(timezone.utc)
         for finding in ctx.findings:
             evidence_ids = set(finding.get("evidence_ids") or [])
-            trusts = [
-                SOURCE_TRUST.get(item.source, DEFAULT_TRUST)
-                for item in ctx.evidence if item.id in evidence_ids
-            ]
+            supporting = [item for item in ctx.evidence if item.id in evidence_ids]
+            trusts = [SOURCE_TRUST.get(item.source, DEFAULT_TRUST) for item in supporting]
             source_trust = sum(trusts) / len(trusts) if trusts else DEFAULT_TRUST
+            sources = {item.source for item in supporting}
+            age_days = 0.0
+            for item in supporting:
+                observed = item.observed_at
+                if observed.tzinfo is None:
+                    observed = observed.replace(tzinfo=timezone.utc)
+                age_days = max(age_days, (now - observed).total_seconds() / 86400.0)
+            breakdown = confidence_breakdown(
+                base=finding["confidence"],
+                source_trust=source_trust,
+                corroborating_sources=len(sources),
+                age_days=age_days,
+            )
             finding["source_trust"] = round(source_trust, 4)
-            # rule strength (already folded into finding.confidence) × source trust
-            finding["confidence"] = round(finding["confidence"] * (0.5 + 0.5 * source_trust), 4)
-            finding["confidence_basis"] = "rule_strength × source_trust; unvalidated pending analyst feedback"
+            finding["confidence"] = breakdown["score"]
+            finding["confidence_level"] = breakdown["level"]
+            finding["confidence_breakdown"] = breakdown["components"]
+            finding["confidence_basis"] = (
+                "rule_strength × source_trust × corroboration × recency; "
+                "unvalidated pending analyst feedback"
+            )
         confirmed = sum(1 for f in ctx.findings if f["confidence"] >= 0.7)
         ctx.emit(self.name, f"scored {len(ctx.findings)} finding(s); {confirmed} at >= 0.70 confidence")
 

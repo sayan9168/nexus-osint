@@ -1,9 +1,14 @@
-"""Workflow playbook models and YAML loader (Phase 2.3).
+"""Workflow playbook models and YAML loader (Phase 2.3 / 3.1).
 
 A playbook is a pre-categorized automation recipe: which target types it
 accepts, an ordered list of adapter calls, follow-up (pub/sub) mappings that
 drive the pipeline, named correlation rules, and a depth budget that keeps
 automatic expansion bounded and rate-limit friendly.
+
+Correlation rules live in a shared YAML library (``agents/rules/*.yaml``) and
+are pulled into playbooks by name (``rule_names``); inline rules remain
+supported for playbook-local exceptions. Every rule references a *named*
+predicate — no dynamic code execution anywhere.
 """
 from __future__ import annotations
 
@@ -14,6 +19,7 @@ import yaml
 from pydantic import BaseModel, Field, field_validator
 
 PLAYBOOK_DIR = Path(__file__).resolve().parent / "playbooks"
+RULES_DIR = Path(__file__).resolve().parent / "rules"
 
 
 class PlaybookStep(BaseModel):
@@ -32,6 +38,7 @@ class CorrelationRule(BaseModel):
     predicate: str = Field(min_length=1)  # registered predicate name
     severity: str = Field(default="info")  # info | low | medium | high
     confidence: float = Field(default=0.6, ge=0.0, le=1.0)
+    params: dict[str, str] = Field(default_factory=dict)  # per-rule overrides
 
     @field_validator("severity")
     @classmethod
@@ -51,6 +58,7 @@ class Playbook(BaseModel):
     steps: list[PlaybookStep] = Field(min_length=1)
     followups: dict[str, list[str]] = Field(default_factory=dict)
     correlation_rules: list[CorrelationRule] = Field(default_factory=list)
+    rule_names: list[str] = Field(default_factory=list)  # resolved from the library
     params: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("target_types")
@@ -83,10 +91,41 @@ def _validate_names(playbook: Playbook, adapters, predicates) -> None:
 
 
 def parse_playbook(raw: str | dict, adapters=None, predicates=None) -> Playbook:
-    """Parse and validate a single playbook document."""
+    """Parse and validate a single playbook document.
+
+    Resolves ``rule_names`` against the shared YAML rule library and merges
+    them with inline ``correlation_rules`` (duplicate rule names are an error).
+    """
     data = yaml.safe_load(raw) if isinstance(raw, str) else raw
     if not isinstance(data, dict):
         raise ValueError("playbook document must be a mapping")
+    data = dict(data)  # never mutate the caller's document
+
+    inline = data.get("correlation_rules") or []
+    rule_names = data.get("rule_names") or []
+    if not isinstance(inline, list):
+        raise ValueError("correlation_rules must be a list")
+    if not isinstance(rule_names, list) or any(not isinstance(n, str) for n in rule_names):
+        raise ValueError("rule_names must be a list of rule names")
+
+    library = load_rules()
+    resolved = []
+    for name in rule_names:
+        rule = library.get(name)
+        if rule is None:
+            raise ValueError(f"unknown rule '{name}' (available: {', '.join(sorted(library))})")
+        resolved.append(rule.model_dump())
+
+    merged: list = []
+    seen: set[str] = set()
+    for rule in inline + resolved:
+        rule_name = rule.get("name") if isinstance(rule, dict) else getattr(rule, "name", "")
+        if rule_name in seen:
+            raise ValueError(f"duplicate correlation rule '{rule_name}'")
+        seen.add(rule_name)
+        merged.append(rule)
+    data["correlation_rules"] = merged
+
     playbook = Playbook.model_validate(data)
     if adapters is None or predicates is None:
         from .adapters import adapter_names
@@ -96,6 +135,36 @@ def parse_playbook(raw: str | dict, adapters=None, predicates=None) -> Playbook:
         predicates = predicate_names() if predicates is None else predicates
     _validate_names(playbook, adapters, predicates)
     return playbook
+
+
+@lru_cache(maxsize=1)
+def load_rules(directory: str | None = None) -> dict[str, CorrelationRule]:
+    """Load the shared YAML correlation-rule library (``agents/rules/*.yaml``).
+
+    Each file holds one rule or a list of rules. Rule names are globally
+    unique and every rule must reference a registered predicate.
+    """
+    from .correlator import PREDICATES  # lazy: correlator imports this module
+
+    base = Path(directory) if directory else RULES_DIR
+    rules: dict[str, CorrelationRule] = {}
+    for path in sorted(base.glob("*.yaml")):
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        items = document if isinstance(document, list) else [document]
+        for item in items:
+            if not isinstance(item, dict):
+                raise ValueError(f"rule file '{path.name}' must contain rule mappings")
+            rule = CorrelationRule.model_validate(item)
+            if rule.name in rules:
+                raise ValueError(f"duplicate correlation rule '{rule.name}' in library")
+            if rule.predicate not in PREDICATES:
+                raise ValueError(
+                    f"rule '{rule.name}' references unknown predicate '{rule.predicate}'"
+                )
+            rules[rule.name] = rule
+    if not rules:
+        raise ValueError(f"no correlation rules found in {base}")
+    return rules
 
 
 @lru_cache(maxsize=1)
@@ -123,6 +192,7 @@ def playbook_catalog() -> list[dict]:
             "max_depth": p.max_depth,
             "steps": [s.model_dump() for s in p.steps],
             "followups": p.followups,
+            "rule_names": p.rule_names,
             "correlation_rules": [r.model_dump() for r in p.correlation_rules],
         }
         for p in load_playbooks().values()

@@ -93,6 +93,33 @@ alias `/api/evidence/{id}/verify` (Phase 2) follows the same pattern with `case:
 All adapters wrap the existing SSRF-preflighted public-source collectors, so
 scope checks, attribution and rate-limit etiquette apply unchanged.
 
+## Correlation & resolution (Phase 3)
+
+1. **Rule library** (`agents/rules/*.yaml`, loaded by `agents/playbooks.py`):
+   18 YAML rules across five theme files; playbooks reference them by name
+   (`rule_names`) and may add inline rules. Rules reference the 18-predicate
+   registry in `agents/correlator.py` and may override playbook params
+   per rule. No dynamic code execution — unknown rules/predicates fail loading.
+2. **Entity resolution** (`osint_core/resolution.py`): deterministic
+   canonicalization (IDNA, IPv6 compression, URL server-side normalization,
+   case folding) + `resolve_entities()` clustering that records aliases and
+   never merges across entity types. The evidence extractor delegates to the
+   same canonicalizer so all three consumers agree.
+3. **Identity correlation** (`osint_core/identity.py`): union-find clustering
+   of declared/collected public observations over conservative link weights
+   (email 0.90, profile URL 0.85, handle 0.60), a handle-collision penalty,
+   a platform-diversity bonus, and per-cluster link breakdowns. Analytical
+   only — it performs no collection itself.
+4. **Confidence model** (`osint_core/scoring.py`): the single documented
+   formula used by the Analyst agent, identity clusters and
+   `POST /api/v1/scoring/explain`:
+   `score = clamp01(base × (0.5 + 0.5·trust) × corroboration × recency + hitl_delta)`.
+   HITL evidence verification (Phase 2) remains the only path that persists a
+   confidence change to the evidence table.
+
+API surface: `POST /api/v1/entities/resolve`, `POST /api/v1/identity/correlate`,
+`POST /api/v1/scoring/explain` — all mapped to `case:read` (read-only).
+
 ## Persistence: SQLite (dev) / PostgreSQL (production)
 
 `osint_core/persistence.py` exposes a single `Database` API used by the whole domain

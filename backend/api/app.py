@@ -1,11 +1,14 @@
 """NEXUS-OSINT API router assembly."""
 from fastapi import APIRouter
-from .routes import graph,entities,transforms,agent,osint,cases,reports,graph_osint,platform,platform_ext,intelligence,case_io,workflow,v3,spatial,spatial_fusion,breach,analytics,nextgen,lab,omni,agents,evidence
+from .routes import graph,entities,transforms,agent,osint,cases,reports,graph_osint,platform,platform_ext,intelligence,case_io,workflow,v3,spatial,spatial_fusion,breach,analytics,nextgen,lab,omni,agents,evidence,resolution,identity,scoring
 
 def create_router():
  r=APIRouter()
  r.include_router(agents.router,prefix="/agents",tags=["Automation Engine"])
  r.include_router(evidence.router,prefix="/evidence",tags=["Evidence Feedback"])
+ r.include_router(resolution.router,prefix="/entities",tags=["Entity Resolution"])
+ r.include_router(identity.router,prefix="/identity",tags=["Identity Correlation"])
+ r.include_router(scoring.router,prefix="/scoring",tags=["Confidence Scoring"])
  r.include_router(graph.router,prefix="/graph",tags=["Graph"])
  r.include_router(entities.router,prefix="/entities",tags=["Entities"])
  r.include_router(transforms.router,prefix="/transforms",tags=["Transforms"])

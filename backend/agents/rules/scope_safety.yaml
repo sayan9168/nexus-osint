@@ -1,0 +1,6 @@
+# Scope and safety rules — non-public targets must surface immediately.
+- name: non_public_address
+  description: Non-public addresses in the chain indicate internal leakage or a blocked scope.
+  predicate: private_ip_exposure
+  severity: high
+  confidence: 0.9

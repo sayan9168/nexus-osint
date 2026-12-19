@@ -1,5 +1,73 @@
 # Changelog
 
+## 3.9.0 — Correlation & Resolution (Phase 3)
+
+### Correlation rules (3.1)
+- **18 named predicates** in `agents/correlator.py` (was 5): the Phase 2 set plus
+  `stale_observation`, `corroborated_entity`, `single_source_entity`,
+  `conflicting_addresses`, `email_domain_mismatch`, `cross_domain_redirect`,
+  `insecure_scheme`, `email_auth_gaps`, `new_registration`, `tls_expiry`,
+  `weak_tls`, `lookalike_username`, `evidence_gap`.
+- **Shared YAML rule library** `backend/agents/rules/*.yaml` — 18 rules across
+  five theme files (web exposure, DNS/registration, brand abuse, evidence
+  quality, scope safety). Playbooks pull rules by name via `rule_names`;
+  inline rules still work for playbook-local exceptions; duplicate names and
+  unknown rules/predicates fail at load time.
+- Rules gained optional `params` that override playbook params **for that rule
+  only** (e.g. `expected_sources`, `max_age_days`, `registration_max_age_days`).
+- The three shipped playbooks now reference 18 distinct library rules
+  (8/8/9 rules per playbook).
+
+### Entity resolution (3.2)
+- `osint_core/resolution.py`: deterministic canonicalization for
+  domain (case, trailing dots, `*.` wildcards, IDNA/punycode), IP (IPv6
+  compression), URL (scheme/host case, default ports, fragments, root-path
+  normalization — path case preserved), email and username; plus
+  `resolve_entities()` clustering that records aliases and never merges
+  across types. `agents/extraction.normalize_entity` now delegates here so
+  extractor, resolver and identity correlator share one canonical form.
+- `POST /api/v1/entities/resolve` — resolve a case's extracted entities or an
+  explicit list (`case:read`).
+
+### Cross-platform identity correlation (3.3)
+- `osint_core/identity.py`: `IdentityObservation` (platform, handle, email,
+  profile URL, display name) with normalization; union-find clustering over
+  conservative link weights (email 0.90, profile URL 0.85, handle 0.60 —
+  display-name alone never links at the default threshold); **handle-collision
+  penalty** (same handle + conflicting emails), platform-diversity bonus,
+  bounded confidence with explicit link breakdowns.
+- Observations come from the request or are derived from case-evidence data
+  keys (`platform`/`handle`/`email`/`profile_url`/`display_name`) — the module
+  never collects anything itself.
+- `POST /api/v1/identity/correlate` (`case:read`), with graceful empty-case
+  responses and a permanent guard-rails note (no collection, no covert
+  tracking, no biometrics; scores are leads, not proof).
+
+### Confidence scoring (3.4)
+- `osint_core.scoring.confidence_breakdown()` — the documented multi-factor
+  model: `score = clamp01(base × (0.5+0.5·trust) × corroboration × recency +
+  hitl_delta)` with source-trust registry (`SOURCE_TRUST`), corroboration
+  factors ×1.00–×1.45 for 1–4+ sources, recency decay to a ×0.70 floor by
+  ~97 days, and bounded HITL delta. Levels: high/medium/low/minimal.
+- The Analyst agent now scores findings through this model (replacing the ad
+  -hoc trust multiplier) and attaches `confidence_level` +
+  `confidence_breakdown` to every finding.
+- `POST /api/v1/scoring/explain` (`case:read`): case mode (per-evidence
+  breakdown + aggregate, HITL feedback shown as context), evidence-ids mode,
+  and preview mode for hypothetical factors — every score is auditable factor
+  by factor.
+
+### API & RBAC
+- Three new routers: `/api/v1/entities/resolve`, `/api/v1/identity/correlate`,
+  `/api/v1/scoring/explain`; `permission_for` maps all three to `case:read`
+  (read-only analytics — viewers included).
+- **No schema changes** — nothing to migrate (no new Alembic revision needed).
+
+### Tests
+- 56 new tests (resolution, identity, rule library + every new predicate,
+  scoring model, Phase 3 API incl. RBAC/401/400/404/422 paths):
+  **183 passed, 81.27 % coverage** (gate 70 %).
+
 ## 3.8.0 — Automation Engine (Phase 2)
 
 ### Multi-agent orchestration (`backend/agents/`)

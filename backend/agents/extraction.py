@@ -1,45 +1,25 @@
-"""Entity extraction from collected evidence (feeds the pub/sub pipeline)."""
+"""Entity extraction from collected evidence (feeds the pub/sub pipeline).
+
+Validation/normalization is delegated to ``osint_core.resolution`` so the
+extractor, the resolver and the identity correlator share one canonical form.
+"""
 from __future__ import annotations
 
-import ipaddress
-import re
 from typing import Any
 
 from osint_core.models import Evidence
-
-_DOMAIN_RE = re.compile(
-    r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$", re.IGNORECASE
-)
-_EMAIL_RE = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$", re.IGNORECASE)
+from osint_core.resolution import canonicalize
 
 
 def normalize_entity(entity_type: str, value: str) -> str | None:
     """Normalize an entity candidate; return None when it is not valid."""
-    value = (value or "").strip().rstrip(".").lower()
-    if not value or len(value) > 253:
-        return None
-    if entity_type == "domain":
-        value = value.removeprefix("*.")
-        return value if _DOMAIN_RE.match(value) else None
-    if entity_type == "ip":
-        try:
-            addr = ipaddress.ip_address(value)
-        except ValueError:
-            return None
-        return value if addr.version in (4, 6) else None
-    if entity_type == "email":
-        return value if _EMAIL_RE.match(value) else None
-    if entity_type == "url":
-        return value if value.startswith(("http://", "https://")) else None
-    if entity_type == "username":
-        return value if re.fullmatch(r"[a-z0-9_.-]{1,64}", value) else None
-    return None
+    return canonicalize(entity_type, value)
 
 
 def _push(found: dict[tuple[str, str], None], entity_type: str, raw: Any) -> None:
     if not isinstance(raw, str):
         return
-    normalized = normalize_entity(entity_type, raw)
+    normalized = canonicalize(entity_type, raw)
     if normalized:
         found[(entity_type, normalized)] = None
 

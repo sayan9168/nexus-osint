@@ -3,8 +3,8 @@
 name: brand_protection
 description: >-
   Collect DNS/RDAP and certificate-transparency data for a brand domain,
-  expand passively to discovered hosts, and flag lookalike domains and
-  certificate-name exposure.
+  expand passively to discovered hosts, and flag lookalike domains,
+  certificate-name exposure and evidence-quality issues.
 target_types: [domain]
 max_depth: 2
 max_followups: 40
@@ -19,19 +19,12 @@ followups:
   domain: [dns_rdap, crt_subdomains]
   ip: [reverse_dns]
   url: [http_probe]
-correlation_rules:
-  - name: brand_lookalikes
-    description: Domains at edit distance <= 2 from the brand are candidate typosquats.
-    predicate: lookalike_domain
-    severity: high
-    confidence: 0.8
-  - name: cert_name_exposure
-    description: Large certificate-transparency sets expand the attack surface.
-    predicate: subdomain_expansion
-    severity: info
-    confidence: 0.7
-  - name: degraded_sources
-    description: Track partial collection failures so gaps are visible.
-    predicate: collection_errors
-    severity: info
-    confidence: 0.5
+rule_names:
+  - brand_lookalikes
+  - identity_lookalikes
+  - cert_name_exposure
+  - degraded_sources
+  - stale_collection
+  - corroborated_signals
+  - weak_single_sources
+  - coverage_gaps
