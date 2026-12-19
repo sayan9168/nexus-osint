@@ -22,3 +22,5 @@ sgp4==2.24
 psycopg[binary]==3.3.10
 alembic==1.20.1
 SQLAlchemy==2.1.10
+# Automation-engine playbook configuration
+PyYAML==6.0.5

@@ -1,5 +1,64 @@
 # Changelog
 
+## 3.8.0 — Automation Engine (Phase 2)
+
+### Multi-agent orchestration (`backend/agents/`)
+- **Five cooperating agents**: `Collector` (ordered adapter calls), `Validator`
+  (entity scope/syntax checks), `Correlator` (declarative rules → findings),
+  `Analyst` (confidence = rule strength × source trust) and `Reporter` (final
+  run report). Validation and correlation execute concurrently
+  (`asyncio.gather`); every agent emits `agent_events` for auditability.
+- **Dispatch**: runs are created queued, then executed via Celery when
+  `NEXUS_USE_CELERY=true` (`agents/tasks.py`) or a bounded local thread pool
+  otherwise, with automatic degradation when the broker is unreachable.
+- **Run lifecycle**: `agent_runs` rows transition queued → running →
+  completed/failed/cancelled; cancellation is authoritative in the DB and is
+  honoured at every phase boundary.
+
+### Publisher/subscriber follow-up pipeline (Phase 2.2)
+- Discovered entities are published against the playbook's `followups` map
+  (domain → dns_rdap/crt_subdomains, ip → reverse_dns, url → http_probe) and
+  drained breadth-first with **bounded depth** (`max_depth`, ≤4) and a
+  **follow-up budget** (`max_followups`) so expansion never becomes a scrape
+  storm.
+- Every queued item is persisted to `pipeline_queue`
+  (queued → running → done/failed) with bounded parallelism (semaphore).
+
+### Pre-categorized playbooks (Phase 2.3)
+- Three YAML playbooks ship in `backend/agents/playbooks/`:
+  `brand_protection.yaml`, `phishing_investigation.yaml`,
+  `exposed_ai_infra.yaml` — each declares target types, ordered adapter steps,
+  follow-up subscriptions and correlation rules.
+- Rules reference **named predicates** (`missing_security_headers`,
+  `private_ip_exposure`, `subdomain_expansion`, `lookalike_domain`,
+  `collection_errors`) — no dynamic code execution anywhere in the pipeline.
+- Playbooks are validated at load time (unknown adapters, predicates, target
+  types or severities fail fast).
+
+### Human-in-the-loop evidence verification (Phase 2.4)
+- `POST /api/v1/evidence/{id}/verify` (alias `POST /api/evidence/{id}/verify`):
+  analysts confirm/reject evidence; verdict + note are stored append-only in
+  `evidence_feedback` and adjust confidence with a bounded rule
+  (confirm +0.15 capped at 1.0, reject −0.30 floored at 0.0) so no single vote
+  can present an unvalidated correlation as proof.
+- `GET /api/v1/evidence/{id}/feedback` returns the full verdict history; every
+  verification writes an `evidence.verify` audit event. RBAC: `case:write` to
+  verify, `case:read` to read history.
+
+### API & schema
+- New router group `/api/v1/agents` (playbooks catalog, run start with explicit
+  `authorized=true` precondition, run listing/detail, cancel) guarded by
+  `job:run` for writes and `case:read` for reads.
+- Alembic `0002_agent_automation`: `agent_runs`, `agent_events`,
+  `pipeline_queue`, `evidence_feedback` (upgrade + downgrade verified on
+  SQLite; `PRAGMA foreign_keys=ON` enforced).
+- Dependency: `PyYAML==6.0.5` (playbook parsing).
+
+### Tests
+- 34 new tests (playbook validation, extraction, predicates, confidence
+  bounds, agent chain, pipeline bounds/dedup/cancel, API dispatch, RBAC,
+  HITL verify flow incl. alias): **127 passed, 79.46 % coverage** (gate 70 %).
+
 ## 3.7.0 — Production Hardening (Phase 1)
 
 ### Security

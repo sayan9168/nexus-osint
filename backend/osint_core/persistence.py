@@ -42,6 +42,14 @@ CREATE TABLE IF NOT EXISTS memberships(org_id TEXT NOT NULL,user_id TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS saved_searches(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,name TEXT NOT NULL,query_json TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS pipeline_runs(id TEXT PRIMARY KEY,case_id TEXT NOT NULL,target TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,started_at TEXT,finished_at TEXT,steps_json TEXT NOT NULL,result_json TEXT NOT NULL,FOREIGN KEY(case_id) REFERENCES cases(id) ON DELETE CASCADE);
 CREATE INDEX IF NOT EXISTS idx_pipeline_case ON pipeline_runs(case_id);
+CREATE TABLE IF NOT EXISTS agent_runs(id TEXT PRIMARY KEY,playbook TEXT NOT NULL,target TEXT NOT NULL,target_type TEXT NOT NULL,status TEXT NOT NULL,created_by TEXT NOT NULL,created_at TEXT NOT NULL,started_at TEXT,finished_at TEXT,max_depth INTEGER NOT NULL DEFAULT 2,result_json TEXT NOT NULL DEFAULT '{}',error TEXT,case_id TEXT,FOREIGN KEY(case_id) REFERENCES cases(id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_status ON agent_runs(status);
+CREATE TABLE IF NOT EXISTS agent_events(id TEXT PRIMARY KEY,run_id TEXT NOT NULL,agent TEXT NOT NULL,message TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(run_id) REFERENCES agent_runs(id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS idx_agent_events_run ON agent_events(run_id);
+CREATE TABLE IF NOT EXISTS pipeline_queue(id TEXT PRIMARY KEY,run_id TEXT NOT NULL,entity_type TEXT NOT NULL,target TEXT NOT NULL,adapter TEXT NOT NULL,depth INTEGER NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,error TEXT,FOREIGN KEY(run_id) REFERENCES agent_runs(id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS idx_pipeline_queue_status ON pipeline_queue(status);
+CREATE TABLE IF NOT EXISTS evidence_feedback(id TEXT PRIMARY KEY,evidence_id TEXT NOT NULL,case_id TEXT NOT NULL,verdict TEXT NOT NULL,note TEXT,actor TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(evidence_id) REFERENCES evidence(id) ON DELETE CASCADE,FOREIGN KEY(case_id) REFERENCES cases(id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS idx_feedback_evidence ON evidence_feedback(evidence_id);
 """
 
 

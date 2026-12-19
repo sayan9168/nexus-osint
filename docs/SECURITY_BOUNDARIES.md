@@ -33,6 +33,28 @@ primitives, background jobs, graph analysis, and deterministic reporting.
   Exports require the `audit:read` permission and are themselves recorded as
   `audit.export` events.
 
+## Automation Engine controls (Phase 2)
+
+- **Explicit authorization on every run** — `POST /api/v1/agents/run` refuses with
+  400 unless the request carries `authorized=true`; dispatch additionally requires
+  the `job:run` role. Every run writes `agent.run`, `agent.run.complete` /
+  `agent.run.failed` / `agent.run.cancelled` audit events with actor and target.
+- **Bounded, registry-only expansion** — the pub/sub follow-up pipeline can only
+  invoke adapters from the validated playbook/adapter registry (no arbitrary URLs
+  or code), is depth-limited (`max_depth ≤ 4`) and budget-limited
+  (`max_followups`), and executes each adapter through the existing SSRF
+  preflight + public-scope checks. Every queue item is persisted with a status so
+  expansion is observable, not stealthy.
+- **Named correlation predicates only** — playbook rules reference a fixed
+  predicate registry; there is no `eval`, no dynamic import, and unknown
+  adapters/predicates/severities fail playbook loading.
+- **Human-in-the-loop verification** — evidence confidence can only be changed
+  through `POST /api/v1/evidence/{id}/verify` (`case:write`), with bounded
+  adjustment (confirm +0.15, reject −0.30, clamped to [0, 1]) and append-only
+  `evidence_feedback` rows, so automation can never silently promote an
+  unvalidated correlation to proof. Every verdict is audit-logged as
+  `evidence.verify`.
+
 ## Safe extension rules
 
 Plugins should collect only public or explicitly authorized data, respect provider

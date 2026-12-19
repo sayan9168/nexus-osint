@@ -40,6 +40,7 @@ production-hardening changes introduced in Phase 1.
 | `backend/osint_core/` | Domain layer: cases, evidence, audit chain, collectors, intelligence, scoring, jobs, rate limiting, persistence |
 | `backend/db/` | Service wrappers: Memgraph client, Qdrant service, Pydantic graph schemas |
 | `backend/transforms/` | Transform framework (base class, registry, DNS/WHOIS/VirusTotal transforms) |
+| `backend/agents/` | Automation Engine: agent chain, pub/sub follow-up pipeline, YAML playbooks, correlation predicates, run orchestrator |
 | `backend/workers/` | Celery application and async transform tasks |
 | `backend/alembic/` | Versioned schema migrations (SQLite + PostgreSQL dialect) |
 | `backend/sdk/` | (Phase 8) adapter/plugin SDK |
@@ -60,7 +61,37 @@ production-hardening changes introduced in Phase 1.
 6. **Security headers** — `nosniff`, `DENY` framing, `no-referrer`, CSP.
 
 The audit-export alias `/api/audit/export` sits outside the `/api/v1` prefix but is
-protected by the same `audit:read` dependency at the route level.
+protected by the same `audit:read` dependency at the route level. The evidence-verify
+alias `/api/evidence/{id}/verify` (Phase 2) follows the same pattern with `case:write`.
+
+## Automation engine (Phase 2)
+
+`backend/agents/` implements multi-agent playbook execution:
+
+1. **Playbooks** (`agents/playbooks/*.yaml`, loaded and validated by
+   `agents/playbooks.py`): target types, ordered adapter steps, follow-up
+   subscriptions, depth/budget bounds and correlation rules that reference
+   *named* predicates only — never executable code.
+2. **Agent chain** (`agents/agents.py`): `Collector` → follow-up pipeline →
+   (`Validator` ∥ `Correlator`) → `Analyst` → `Reporter`. Validation and
+   correlation run concurrently; the Analyst scores each finding as
+   `rule_strength × source_trust` and labels output AI-assisted.
+3. **Pub/sub pipeline** (`agents/pipeline.py`): entities discovered by any
+   adapter are published against the playbook's `followups` map and drained
+   breadth-first — depth-limited, budget-limited, semaphore-parallel, with
+   every item persisted to `pipeline_queue` (queued → running → done/failed).
+4. **Orchestrator** (`agents/orchestrator.py`): run lifecycle in `agent_runs`
+   (queued → running → completed/failed/cancelled), dispatched to Celery
+   (`agents/tasks.py`) when `NEXUS_USE_CELERY=true` else to a bounded thread
+   pool; collected evidence is written to the bound case with provenance
+   intact and `agent.run*` events recorded in the audit chain.
+5. **HITL verification** (`api/routes/evidence.py`): analysts confirm/reject
+   evidence via `POST /api/v1/evidence/{id}/verify`; verdicts are append-only
+   in `evidence_feedback` and nudge confidence with a bounded rule
+   (+0.15 / −0.30, clamped to [0, 1]).
+
+All adapters wrap the existing SSRF-preflighted public-source collectors, so
+scope checks, attribution and rate-limit etiquette apply unchanged.
 
 ## Persistence: SQLite (dev) / PostgreSQL (production)
 

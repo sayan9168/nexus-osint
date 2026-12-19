@@ -37,6 +37,8 @@ def permission_for(path,method):
  if path.startswith("/api/v1/osint") or path.endswith("/dns-rdap"):return "scan:run" if method in {"POST","PUT","PATCH"} else "case:read"
  if path.startswith("/api/v1/reports"):return "report:read"
  if path.startswith("/api/v1/investigation-graph") or path.startswith("/api/v1/graph"):return "graph:read"
+ # Automation Engine (Phase 2): writes dispatch/cancel runs; reads are case reads
+ if path.startswith("/api/v1/agents"):return "job:run" if method=="POST" else "case:read"
  return None
 @app.middleware("http")
 async def security_middleware(request:Request,call_next):
@@ -59,5 +61,8 @@ app.include_router(auth_router,prefix="/api/v1/auth",tags=["Authentication"]);ap
 # 1.8: canonical audit export path (mirrors /api/v1/platform/audit/export)
 from api.routes.platform_ext import audit_export as _audit_export
 app.add_api_route("/api/audit/export",_audit_export,methods=["GET"],tags=["Audit"])
+# Phase 2: canonical evidence verification path (mirrors /api/v1/evidence/{id}/verify)
+from api.routes.evidence import verify_evidence as _verify_evidence
+app.add_api_route("/api/evidence/{evidence_id}/verify",_verify_evidence,methods=["POST"],tags=["Evidence"])
 @app.get("/health")
 async def health_check():return {"status":"healthy","service":settings.APP_NAME,"version":settings.APP_VERSION}

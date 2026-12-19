@@ -1,0 +1,33 @@
+# Phishing investigation playbook — triage a suspicious URL or domain.
+name: phishing_investigation
+description: >-
+  Probe a suspected phishing URL/domain with bounded public-source collectors,
+  expand passively to related hosts, and flag missing security headers,
+  non-public address exposure and degraded sources.
+target_types: [url, domain]
+max_depth: 2
+max_followups: 30
+steps:
+  - adapter: collect
+  - adapter: dns_rdap
+    entity_type: domain
+followups:
+  url: [http_probe]
+  domain: [dns_rdap]
+  ip: [reverse_dns]
+correlation_rules:
+  - name: weak_transport_headers
+    description: Missing HSTS/CSP on a lure page strengthens the phishing assessment.
+    predicate: missing_security_headers
+    severity: medium
+    confidence: 0.7
+  - name: internal_address_lure
+    description: Lure infrastructure pointing at non-public addresses.
+    predicate: private_ip_exposure
+    severity: high
+    confidence: 0.9
+  - name: collection_gaps
+    description: Partial failures must be visible before drawing conclusions.
+    predicate: collection_errors
+    severity: info
+    confidence: 0.5

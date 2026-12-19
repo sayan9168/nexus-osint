@@ -24,6 +24,17 @@
 - Case score endpoint
 - Source/connector catalog
 
+## Automation & playbooks (Phase 2)
+- Multi-agent runs: Collector, Correlator, Analyst, Validator, Reporter
+- Publisher/subscriber follow-up pipeline (bounded depth + follow-up budget, persisted queue)
+- YAML playbooks: `brand_protection`, `phishing_investigation`, `exposed_ai_infra`
+- Declarative correlation rules over named predicates (security headers, private-IP
+  exposure, subdomain expansion, lookalike domains, collection errors)
+- Run lifecycle API: start (explicit `authorized=true`), list, detail with events/queue, cancel
+- Human-in-the-loop evidence verification: confirm/reject verdicts, append-only
+  feedback history, bounded confidence adjustment (+0.15 / −0.30)
+- Celery dispatch when `NEXUS_USE_CELERY=true`, bounded thread pool otherwise
+
 ## Reporting & export
 - Deterministic Markdown reports
 - Deterministic HTML reports

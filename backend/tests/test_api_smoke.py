@@ -78,6 +78,8 @@ PATH_VALUES = {
     "task_id": lambda: str(uuid.uuid4()),
     "job_id": lambda: str(uuid.uuid4()),
     "evidence_id": lambda: str(uuid.uuid4()),
+    "run_id": lambda: str(uuid.uuid4()),
+    "name": lambda: "brand_protection",
     "role": lambda: "admin",
     "ip": lambda: "8.8.8.8",
     "asn": lambda: "15169",

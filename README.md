@@ -730,6 +730,15 @@ NEXUS follows these principles:
 - [x] Public source registry
 - [x] Public signal fusion
 
+### Automation Engine
+
+- [x] Multi-agent orchestration (Collector, Correlator, Analyst, Validator, Reporter)
+- [x] Publisher/subscriber follow-up pipeline (bounded depth + budget)
+- [x] Pre-categorized YAML playbooks (brand protection, phishing, exposed AI infra)
+- [x] Human-in-the-loop evidence verification (confirm/reject → bounded confidence)
+- [ ] Cross-case entity resolution
+- [ ] LLM-assisted playbook authoring
+
 ### Spatial Platform
 
 - [x] 3D globe
@@ -754,7 +763,7 @@ NEXUS follows these principles:
 - [x] Rate limiting
 - [x] Security headers
 - [x] Docker deployment foundation
-- [ ] Distributed rate limiting
+- [x] Distributed rate limiting
 - [ ] Prometheus/OpenTelemetry observability
 - [ ] Hardened plugin sandbox
 - [ ] Signed plugin marketplace

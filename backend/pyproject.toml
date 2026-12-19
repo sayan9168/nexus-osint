@@ -4,7 +4,7 @@ testpaths = ["tests"]
 # Sources are application packages only — test modules are omitted.
 addopts = """
 --cov=osint_core --cov=api --cov=db --cov=config --cov=main
---cov=transforms --cov=workers
+--cov=transforms --cov=workers --cov=agents
 --cov-report=term-missing --cov-report=xml
 --cov-fail-under=70
 """
