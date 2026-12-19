@@ -47,10 +47,22 @@
 - Multi-factor confidence model (base × trust × corroboration × recency + HITL)
   with factor-by-factor explain API (`POST /api/v1/scoring/explain`)
 
+## Visualization & reporting (Phase 4)
+- 2D relationship graph (`/graph2d`, React Flow): deterministic layout,
+  click-to-inspect nodes, edge labels, mini-map, bounded 300/600 rendering
+- Case timeline (`/timeline`): newest-first evidence cards with source,
+  confidence, data summary and full provenance hash; one-click downloads
+- PDF export (`GET /api/v1/reports/{id}.pdf`, ReportLab) and DOCX export
+  (`…​.docx`, python-docx) — same bundle and provenance as MD/HTML/JSON
+- Usage dashboard (`/dashboard` + `GET /api/v1/usage/dashboard`): cases,
+  evidence mix, feedback verdicts, jobs, agent runs, pipeline queue, audit
+  windows and roles as charts — counts only, no case content
+
 ## Reporting & export
 - Deterministic Markdown reports
 - Deterministic HTML reports
 - JSON case export
+- PDF and DOCX exports with full provenance hashes (Phase 4)
 - No mandatory LLM dependency for core reports
 
 ## API operations
@@ -68,7 +80,6 @@ NEXUS-OSINT is designed for public-source OSINT and authorized security research
 
 ## Next expansion targets
 - Pluggable connector SDK with per-source rate limits
-- Entity normalization and deduplication
 - More public DNS/RDAP record types
 - Case tags and audit events
 - Authentication/RBAC for multi-user deployments

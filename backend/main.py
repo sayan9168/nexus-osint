@@ -41,6 +41,8 @@ def permission_for(path,method):
  if path.startswith("/api/v1/agents"):return "job:run" if method=="POST" else "case:read"
  # Phase 3 analytics: resolution, identity correlation and scoring explain are read-only
  if path.startswith("/api/v1/scoring") or path.startswith("/api/v1/identity") or path.startswith("/api/v1/entities/resolve"):return "case:read"
+ # Phase 4: usage dashboard is aggregate counts only (case readers may view)
+ if path.startswith("/api/v1/usage"):return "case:read"
  return None
 @app.middleware("http")
 async def security_middleware(request:Request,call_next):

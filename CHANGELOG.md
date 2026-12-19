@@ -1,5 +1,59 @@
 # Changelog
 
+## 3.10.0 — Visualization & Reporting (Phase 4)
+
+### 2D graph view (4.1)
+- **New page `/graph2d`** — relationship graph rendered with **React Flow**
+  (`@xyflow/react`): deterministic circle layout (stable across renders),
+  custom entity nodes (type + label), edge-type labels, click-to-inspect
+  side panel, mini-map + fit-view controls, platform-dark styling.
+- Data from the existing `GET /api/v1/graph/full` — no new backend surface.
+- **Bounded by design**: capped at 300 nodes / 600 edges with a visible
+  `x/total` counter, so the browser never chokes on large platforms.
+- Sidebar nav row on the home page: **2D Graph · Timeline · Stats**.
+
+### Case timeline (4.2)
+- **New page `/timeline`** — case selector + newest-first vertical timeline
+  of evidence: source badge, observation time, confidence, data summary and
+  the **full provenance hash** on every card.
+- Download strip with all five export formats (md / html / json / **pdf** /
+  **docx**) using an authenticated fetch→blob download (a plain `<a href>`
+  cannot carry the Bearer token).
+
+### PDF & DOCX report exports (4.3)
+- `backend/osint_core/report_exports.py` — `render_pdf()` (ReportLab A4:
+  cover summary, case/evidence tables, full SHA-256 provenance, disclaimer;
+  latin-1 safe for core fonts) and `render_docx()` (python-docx: headings,
+  full Unicode, full hashes in monospace).
+- Both renderers consume the **same bundle as the JSON report**
+  (`_bundle()` + `generated_at`) — the five formats are guaranteed to carry
+  identical facts and provenance; tables cap at 500 rows with an overflow
+  note (full data stays available in the JSON export).
+- `GET /api/v1/reports/{case_id}.pdf` and `GET /api/v1/reports/{case_id}.docx`
+  (`report:read`), served as downloads
+  (`Content-Disposition: attachment; filename="nexus-report-…"`).
+- The home page Reports tab now offers **five** formats.
+
+### Usage dashboard (4.4)
+- `GET /api/v1/usage/dashboard` (`case:read`) — aggregate operational
+  metrics only: cases by status, evidence by source/verdict + average
+  confidence, entity/relationship counts, jobs/agent-runs/pipeline-queue by
+  status, audit totals with 24h/7d windows, users by role, report formats.
+  **No case content ever leaves the endpoint** (histograms of counts only);
+  no schema change — read-only SQL over existing tables.
+- **New page `/dashboard`** — stat cards + CSS bar charts for every
+  histogram (source mix, feedback verdicts, job/agent states, roles…).
+
+### Dependencies
+- Backend: `reportlab==5.1.3`, `python-docx==1.2.0` (pinned).
+- Frontend: `@xyflow/react@13.1.0` (React-18/19 compatible).
+
+### Tests
+- 9 new tests (PDF magic bytes + headers, DOCX zip structure + verbatim
+  provenance hash, shared-bundle contract, 401/404 paths, usage-dashboard
+  shape + aggregate-only contract): **192 passed, 81.72 % coverage**
+  (gate 70 %).
+
 ## 3.9.0 — Correlation & Resolution (Phase 3)
 
 ### Correlation rules (3.1)

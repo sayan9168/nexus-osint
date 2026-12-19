@@ -120,6 +120,30 @@ scope checks, attribution and rate-limit etiquette apply unchanged.
 API surface: `POST /api/v1/entities/resolve`, `POST /api/v1/identity/correlate`,
 `POST /api/v1/scoring/explain` — all mapped to `case:read` (read-only).
 
+## Visualization & reporting (Phase 4)
+
+1. **2D graph** (`frontend/src/app/graph2d`, React Flow): renders the existing
+   `GET /api/v1/graph/full` payload with a deterministic circle layout and
+   custom nodes. Rendering is bounded client-side (300 nodes / 600 edges, with
+   the total shown) so large platforms cannot freeze the browser. Read-only —
+   no new backend endpoint.
+2. **Case timeline** (`frontend/src/app/timeline`): case selector + evidence
+   sorted newest-first, each card carrying source, observation time,
+   confidence and the full provenance hash. Report downloads use an
+   authenticated fetch→blob because a plain `<a href>` cannot send the
+   Authorization header.
+3. **Report exports** (`osint_core/report_exports.py`): `render_pdf()`
+   (ReportLab A4, latin-1-safe core fonts) and `render_docx()` (python-docx,
+   full Unicode) both consume the **same bundle as the JSON report**
+   (`_bundle()` + `generated_at`) — the five formats
+   (`GET /api/v1/reports/{case_id}.{md,html,json,pdf,docx}`) are guaranteed to
+   carry identical facts and provenance. Tables cap at 500 rows with an
+   overflow note; the JSON export remains the complete machine-readable form.
+4. **Usage dashboard** (`GET /api/v1/usage/dashboard`, `case:read`):
+   read-only SQL aggregations over existing tables (no schema change) —
+   counts and histograms only, never case content. Rendered by
+   `frontend/src/app/dashboard`.
+
 ## Persistence: SQLite (dev) / PostgreSQL (production)
 
 `osint_core/persistence.py` exposes a single `Database` API used by the whole domain

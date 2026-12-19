@@ -53,7 +53,7 @@ Evidence Snapshots              Investigation Graph
              Spatial Intelligence
                      │
                      ▼
-          Reports / JSON / Case Bundle
+     Reports / MD / HTML / JSON / PDF / DOCX
 ```
 
 ---
@@ -122,6 +122,18 @@ Availability, rate limits, API keys, attribution requirements, and provider term
 - Spatial source registry
 
 The spatial module models **events, infrastructure, geographic context, and public signals**. It does not provide facial recognition or covert named-person tracking.
+
+### 2D Graph, Timeline & Dashboards
+
+- **2D relationship graph** (`/graph2d`) — React Flow view of the platform
+  graph with a deterministic layout, click-to-inspect nodes, edge-type
+  labels, mini-map, and bounded rendering (300 nodes / 600 edges max).
+- **Case timeline** (`/timeline`) — newest-first evidence timeline with
+  source badges, confidence, data summaries and full provenance hashes,
+  plus one-click report downloads in every format.
+- **Usage dashboard** (`/dashboard`) — aggregate platform metrics (cases,
+  evidence mix, feedback verdicts, jobs, agent runs, audit windows, roles)
+  as stat cards and bar charts. Counts only — no case content.
 
 ### Evidence & Auditability
 
@@ -219,6 +231,8 @@ The repository also contains extension foundations for plugins, workflows, analy
 | Authentication | JWT + password hashing |
 | Frontend | Next.js + TypeScript |
 | 3D | Three.js |
+| 2D Graph | React Flow (`@xyflow/react`) |
+| Report exports | ReportLab (PDF), python-docx (DOCX) |
 | Logging | Structured logging |
 | Deployment | Docker / Docker Compose |
 | CI | GitHub Actions |
@@ -620,7 +634,12 @@ Supported report formats include:
 - Markdown
 - HTML
 - JSON
+- PDF (print-ready, full provenance hashes)
+- DOCX (editable analyst document)
 - Case bundle JSON for portable investigations
+
+All formats are rendered from the same evidence bundle, so facts,
+timestamps and SHA-256 provenance hashes are identical across exports.
 
 Reports are intended to preserve enough context for another analyst to understand the evidence, sources, timestamps, relationships, and limitations behind a conclusion.
 
@@ -741,6 +760,15 @@ NEXUS follows these principles:
 - [x] Cross-platform identity correlation (bounded, explainable confidence)
 - [x] Multi-factor confidence scoring with factor-by-factor explain API
 - [ ] LLM-assisted playbook authoring
+
+### Visualization & Reporting
+
+- [x] 2D relationship graph (React Flow, bounded rendering)
+- [x] Case timeline view with provenance per event
+- [x] PDF and DOCX report exports (same bundle as MD/HTML/JSON)
+- [x] Usage dashboard (aggregate metrics, counts only)
+- [ ] Collaborative case notes and tasks
+- [ ] Scheduled report delivery
 
 ### Spatial Platform
 

@@ -19,3 +19,30 @@ export async function deleteEntity(entityId:string):Promise<{status:string;id:st
 export async function listTransforms():Promise<TransformInfo[]>{const data=await request<{transforms:ApiTransform[]}>("/transforms/");return (data.transforms||[]).map(t=>({name:t.name,input_type:t.input_type||t.input_types?.[0]||"Unknown",output_types:t.output_types||[],description:t.description}));}
 export async function fetchFullGraph():Promise<ApiGraph>{return request<ApiGraph>("/graph/full");}
 export async function executeTransform(transformName:string,entityType:string,entityValue:string,parameters:Record<string,unknown>={}){return request<any>("/transforms/execute",{method:"POST",body:JSON.stringify({transform_name:transformName,entity_type:entityType,entity_value:entityValue,parameters,async_execution:false})});}
+
+// ── Phase 4: usage dashboard + report downloads ─────────────────────────────
+export type UsageDashboard={
+  model:string;generated_at:string;
+  cases:{total:number;by_status:Record<string,number>};
+  evidence:{total:number;by_source:Record<string,number>;by_verdict:Record<string,number>;avg_confidence:number};
+  entities:{total:number};relationships:{total:number};
+  jobs:{total:number;by_status:Record<string,number>};
+  agent_runs:{total:number;by_status:Record<string,number>};
+  pipeline_queue:{by_status:Record<string,number>};
+  audit_events:{total:number;last_24h:number;last_7d:number};
+  users:{total:number;by_role:Record<string,number>};
+  reports:{formats:string[]};note?:string;
+};
+export async function fetchUsageDashboard():Promise<UsageDashboard>{return request<UsageDashboard>("/usage/dashboard");}
+
+/** Authenticated file download (browser <a href> cannot send a Bearer token). */
+export async function downloadAuthed(path:string,filename:string):Promise<void>{
+  const token=localStorage.getItem("nexus_token")||"";
+  const r=await fetch(API+path,{headers:{Authorization:`Bearer ${token}`}});
+  if(!r.ok)throw new Error(`Download failed: HTTP ${r.status}`);
+  const blob=await r.blob();
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}

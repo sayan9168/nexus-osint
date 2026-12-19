@@ -1,6 +1,8 @@
 """Read-only deterministic report rendering endpoints."""
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, HTTPException, Depends
-from fastapi.responses import HTMLResponse, PlainTextResponse, JSONResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, JSONResponse, Response
 from api.security import require_permission
 from osint_core.cases import store
 from osint_core.models import EntityType, Investigation
@@ -51,3 +53,32 @@ def html_report(case_id: str, user=Depends(require_permission("report:read"))) -
 @router.get("/{case_id}.json", response_class=JSONResponse)
 def json_report(case_id: str, user=Depends(require_permission("report:read"))):
     return _bundle(case_id)
+
+def _export_bundle(case_id: str) -> dict:
+    bundle = _bundle(case_id)
+    bundle["generated_at"] = datetime.now(timezone.utc).isoformat()
+    return bundle
+
+@router.get("/{case_id}.pdf")
+def pdf_report(case_id: str, user=Depends(require_permission("report:read"))):
+    """PDF export (Phase 4) — same facts as JSON/MD/HTML, full provenance."""
+    from osint_core.report_exports import render_pdf
+
+    payload = render_pdf(_export_bundle(case_id))
+    return Response(
+        content=payload,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="nexus-report-{case_id}.pdf"'},
+    )
+
+@router.get("/{case_id}.docx")
+def docx_report(case_id: str, user=Depends(require_permission("report:read"))):
+    """DOCX export (Phase 4) — editable report for analysts."""
+    from osint_core.report_exports import render_docx
+
+    payload = render_docx(_export_bundle(case_id))
+    return Response(
+        content=payload,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="nexus-report-{case_id}.docx"'},
+    )

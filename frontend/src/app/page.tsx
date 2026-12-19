@@ -44,7 +44,7 @@ export default function Home(){
  }}catch(e:any){setError(e.message)}}
  async function saveMeta(){if(!selected)return;try{const m=await api(`/workflow/${selected.id}/meta`,token,{method:"PATCH",body:JSON.stringify({tags:tags.split(",").map(x=>x.trim()).filter(Boolean),workflow:meta?.workflow,status:meta?.status})});setMeta(m);await loadCases()}catch(e:any){setError(e.message)}}
  async function closeCase(){if(!selected)return;try{const c=await api(`/cases/${selected.id}/close`,token,{method:"POST"});setSelected(c);await loadCases()}catch(e:any){setError(e.message)}}
- async function downloadReport(kind:"md"|"html"|"json"){if(!selected)return;try{const path=kind==="json"?`/reports/${selected.id}.json`:`/reports/${selected.id}.${kind}`;const r=await fetch(API+path,{headers:{Authorization:`Bearer ${token}`}});if(!r.ok)throw new Error(`Report HTTP ${r.status}`);const blob=await r.blob();const url=URL.createObjectURL(blob);window.open(url,"_blank","noopener,noreferrer");setTimeout(()=>URL.revokeObjectURL(url),60000)}catch(e:any){setError(e.message)}}
+ async function downloadReport(kind:"md"|"html"|"json"|"pdf"|"docx"){if(!selected)return;try{const path=`/reports/${selected.id}.${kind}`;const r=await fetch(API+path,{headers:{Authorization:`Bearer ${token}`}});if(!r.ok)throw new Error(`Report HTTP ${r.status}`);const blob=await r.blob();const url=URL.createObjectURL(blob);window.open(url,"_blank","noopener,noreferrer");setTimeout(()=>URL.revokeObjectURL(url),60000)}catch(e:any){setError(e.message)}}
  function openSpatial(){if(!selected){setError("Select a case first — spatial layers are case-aware.");return}router.push(`/spatial?case=${encodeURIComponent(selected.id)}`)}
 
  // LAB fetchers
@@ -140,6 +140,11 @@ export default function Home(){
       <aside className={`${sideOpen?"flex":"hidden"} md:flex flex-col gap-4 md:sticky md:top-[76px] h-fit`}>
         <div className="rounded-2xl bg-gradient-to-b from-[#0c1a2e] to-[#08111e] border border-[#142a4a] p-3 shadow-[0_12px_40px_rgba(0,0,0,.35)]">
           <button onClick={openSpatial} className="w-full py-3 rounded-xl bg-gradient-to-r from-[#00e5ff] to-[#7b2cff] text-[#02070e] font-extrabold shadow-[0_0_18px_rgba(0,229,255,.22)] hover:translate-y-[-1px] transition">◎ Open Spatial Intelligence</button>
+          <div className="mt-2 grid grid-cols-3 gap-1.5">
+            <button onClick={()=>router.push("/graph2d")} title="2D relationship graph (React Flow)" className="py-2.5 rounded-xl bg-[#071325] border border-[#1a3560] text-[#7beaff] text-xs font-bold hover:border-[#00e5ff]/30 transition">⬡ 2D Graph</button>
+            <button onClick={()=>router.push("/timeline")} title="Case timeline (evidence + events)" className="py-2.5 rounded-xl bg-[#071325] border border-[#1a3560] text-[#7beaff] text-xs font-bold hover:border-[#00e5ff]/30 transition">◷ Timeline</button>
+            <button onClick={()=>router.push("/dashboard")} title="Platform usage dashboard" className="py-2.5 rounded-xl bg-[#071325] border border-[#1a3560] text-[#7beaff] text-xs font-bold hover:border-[#00e5ff]/30 transition">▤ Stats</button>
+          </div>
           <button onClick={()=>setTab("lab")} className="mt-2 w-full py-3 rounded-xl bg-[#071325] border border-[#00e5ff]/30 text-[#7beaff] font-bold hover:bg-[#0a1830] transition flex items-center justify-center gap-2">⬣ NEXUS LAB <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#00e5ff] text-[#02070e] font-black">NEW</span></button>
           {user.role!=="viewer"&&<button onClick={createCase} className="mt-2 w-full py-3 rounded-xl bg-[#0a1830] border border-[#1a3560] text-[#eaf2ff] font-bold hover:border-[#00e5ff]/30 transition">＋ New Investigation</button>}
           <div className="mt-3 relative">
@@ -620,6 +625,8 @@ export default function Home(){
                   {k:"md",title:"Markdown",desc:"Human-readable report",icon:"▭",color:"from-[#00e5ff]/15 to-transparent"},
                   {k:"html",title:"HTML",desc:"Shareable styled report",icon:"◈",color:"from-[#7b2cff]/15 to-transparent"},
                   {k:"json",title:"JSON Bundle",desc:"Machine-readable + LAB",icon:"⬢",color:"from-[#00ff9d]/10 to-transparent"},
+                  {k:"pdf",title:"PDF",desc:"Print-ready export",icon:"⎙",color:"from-[#ff6bd6]/15 to-transparent"},
+                  {k:"docx",title:"DOCX",desc:"Editable analyst document",icon:"✎",color:"from-[#ffcf70]/15 to-transparent"},
                 ].map(c=>(
                   <button key={c.k} onClick={()=>downloadReport(c.k as any)} disabled={!selected} className={`text-left p-4 rounded-2xl bg-gradient-to-b ${c.color} to-[#071325] border border-[#1a3560] hover:border-[#00e5ff]/30 transition disabled:opacity-40`}>
                     <div className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 grid place-items-center text-[#7beaff]">{c.icon}</div>

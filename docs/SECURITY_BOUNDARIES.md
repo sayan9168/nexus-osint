@@ -77,6 +77,29 @@ primitives, background jobs, graph analysis, and deterministic reporting.
   registry; playbook authors cannot inject code, imports or eval expressions
   through rule files.
 
+## Visualization & reporting controls (Phase 4)
+
+- **Exports never widen access** — PDF/DOCX endpoints sit behind the same
+  `report:read` permission and case lookup as the existing MD/HTML/JSON
+  reports; a missing case returns 404 identically. Every download is an
+  authenticated request (the frontend uses fetch→blob with the Bearer
+  token), so report files cannot be fetched anonymously.
+- **One bundle, five formats** — PDF and DOCX are rendered from the exact
+  JSON report bundle (including the full SHA-256 provenance hash per
+  evidence row), so a new format can never quietly drop or alter facts that
+  another format shows. Rendering is bounded (500-row tables + overflow
+  note) and contains no active content (no macros, no scripts, no external
+  resource fetches).
+- **Usage dashboard is aggregate-only** — `GET /api/v1/usage/dashboard`
+  returns counts and histograms (status, source, role, verdict labels) and
+  never case names, targets, note bodies or evidence payloads; it performs
+  read-only SQL over existing tables and requires `case:read`. It exposes
+  no per-user activity ledger beyond role totals.
+- **2D graph stays bounded and read-only** — the React Flow view renders
+  the existing `/api/v1/graph/full` payload with a hard client-side cap
+  (300 nodes / 600 edges) and adds no collection, no new outbound calls and
+  no server-side graph mutation.
+
 ## Safe extension rules
 
 Plugins should collect only public or explicitly authorized data, respect provider
