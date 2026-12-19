@@ -93,6 +93,15 @@
 - Whitelist validation of all model output (prompt-injection containment); `ai.*` audit events
 - Copilot panel: NL questions + one-click **Summarize** action
 
+## Integrations, webhooks & plugins (Phase 8)
+- OpenAPI: 47-tag described catalogue; `/docs`, `/redoc`, `/openapi.json`
+- Webhooks: admin registrations, events `case.created` / `evidence.created` / `task.done`
+- HMAC-SHA256 signed deliveries (`X-Nexus-Signature`), SSRF-preflighted, audited
+- MISP event export / TheHive case+observables / Elasticsearch `_bulk` index
+- Integrations env-gated (`MISP_URL`, `THEHIVE_URL`, `ELASTIC_URL` + keys) — degrade to 200 no-op
+- `GET /integrations/status` configured-state view; all attempts audited
+- Plugin SDK: `NEXUS_PLUGIN_DIR` loader with validation + failure isolation (`docs/PLUGIN_SDK.md`)
+
 ## Reporting & export
 - Deterministic Markdown reports
 - Deterministic HTML reports

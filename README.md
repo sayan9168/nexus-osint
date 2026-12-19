@@ -165,6 +165,39 @@ Behaviour:
   both calls are audited — see `docs/SECURITY_BOUNDARIES.md` for the
   prompt-injection and trust model.
 
+## Integrations, Webhooks & Plugins (Phase 8)
+
+**Webhooks** (admin-only) — signed, SSRF-preflighted notifications:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/webhooks \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"url": "https://hooks.example.com/nexus", "events": ["case.created", "task.done"]}'
+```
+Deliveries carry `X-Nexus-Signature: t=<unix>,s=<hmac-sha256>` over
+`t.body` (per-hook secret) plus `X-Nexus-Event`. Events: `case.created`,
+`evidence.created`, `task.done`. Config is `source:manage` (admin).
+
+**External exports** — MISP / TheHive / Elasticsearch:
+
+| Env var | Purpose |
+|---------|---------|
+| `MISP_URL`, `MISP_API_KEY` | MISP event export (`POST /api/v1/integrations/misp/export`) |
+| `THEHIVE_URL`, `THEHIVE_API_KEY` | TheHive case + observables export |
+| `ELASTIC_URL`, `ELASTIC_API_KEY` | Elasticsearch `_bulk` evidence index |
+
+Unconfigured → `200 {"status": "degraded"}` with **no data sent**;
+configured → SSRF-preflighted POST, every attempt audited
+(`integration.export`). `GET /api/v1/integrations/status` shows state.
+
+**Plugin SDK** — drop adapter plugins into `NEXUS_PLUGIN_DIR`
+(`PLUGIN_API_VERSION = 1` + `ADAPTERS = [...]`); they register into the
+source-registry with the same SSRF/audit/attribution layers as built-ins.
+See `docs/PLUGIN_SDK.md`.
+
+**OpenAPI** — full tag catalogue at `/openapi.json`, interactive docs at
+`/docs`, ReDoc at `/redoc`.
+
 ## Case Collaboration (Phase 6)
 
 - **Case tasks** — status workflow (open → in progress → done), priority,

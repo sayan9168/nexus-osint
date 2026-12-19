@@ -2,6 +2,7 @@
 from fastapi import APIRouter,HTTPException,Depends
 from pydantic import BaseModel,Field
 from api.security import require_permission
+from osint_core import webhooks
 from osint_core.audit import record
 from osint_core.cases import Case,store
 router=APIRouter()
@@ -14,7 +15,7 @@ class NoteInput(BaseModel):body:str=Field(min_length=1,max_length=5000)
 @router.post("/",response_model=Case)
 def create_case(payload:CreateCase,user=Depends(require_permission("case:write"))):
  if not payload.authorized:raise HTTPException(403,"Explicit authorization is required before creating an investigation case")
- c=store.create(payload.name,payload.description,payload.authorized);record("case.create",user["username"],c.id,{"name":c.name,"authorized":c.authorized});return c
+ c=store.create(payload.name,payload.description,payload.authorized);record("case.create",user["username"],c.id,{"name":c.name,"authorized":c.authorized});webhooks.schedule("case.created",{"case_id":c.id,"name":c.name});return c
 @router.get("/",response_model=list[Case])
 def list_cases(user=Depends(require_permission("case:read"))):return store.list()
 @router.get("/{case_id}",response_model=Case)

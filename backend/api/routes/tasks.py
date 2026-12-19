@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from api.security import require_permission
+from osint_core import webhooks
 from osint_core.audit import record
 from osint_core.cases import store
 from osint_core.persistence import db
@@ -124,6 +125,9 @@ def patch_case_task(
         {"task_id": task_id, "changes": {k: v for k, v in changes.items() if k != "assignee"},
          "assignee": updated.assignee, "status": updated.status},
     )
+    if updated.status == "done" and current.status != "done":
+        webhooks.schedule("task.done", {"case_id": current.case_id,
+                                        "task_id": task_id, "title": updated.title})
     return updated
 
 

@@ -138,3 +138,65 @@ async def safe_get(
         except httpx.HTTPError as exc:
             raise SafeFetchError(f"transport error ({type(exc).__name__})") from exc
     raise SafeFetchError(f"too many redirects (max {redirects})")
+
+
+async def safe_post(
+    url: str,
+    *,
+    json: dict[str, Any] | None = None,
+    content: bytes | None = None,
+    headers: dict[str, str] | None = None,
+    timeout: httpx.Timeout | float = DEFAULT_TIMEOUT,
+    max_bytes: int = 512_000,
+    redirects: int = MAX_REDIRECTS,
+) -> SafeResponse:
+    """Preflighted, bounded POST (webhooks / integration exports).
+
+    Same trust rules as :func:`safe_get`: every hop (including redirects)
+    is re-preflighted, and the body is only replayed across 307/308 —
+    301/302/303 responses are returned as-is so a target cannot downgrade
+    the method or silently replay the payload elsewhere.
+    """
+    current = url
+    for _hop in range(redirects + 1):
+        await preflight(current)
+        request_headers = {"User-Agent": USER_AGENT, **(headers or {})}
+        try:
+            async with httpx.AsyncClient(
+                timeout=timeout, follow_redirects=False
+            ) as client:
+                send_kwargs: dict[str, Any] = {"headers": request_headers}
+                if content is not None:
+                    send_kwargs["content"] = content  # exact bytes (signatures!)
+                else:
+                    send_kwargs["json"] = json
+                async with client.stream("POST", current, **send_kwargs) as response:
+                    if response.status_code in (307, 308):
+                        location = response.headers.get("location")
+                        if not location:
+                            return SafeResponse(
+                                status_code=response.status_code,
+                                headers={k.lower(): v for k, v in response.headers.items()},
+                                content=b"",
+                                url=current,
+                            )
+                        current = urljoin(current, location)
+                        continue
+                    body = bytearray()
+                    async for chunk in response.aiter_bytes():
+                        body.extend(chunk)
+                        if len(body) > max_bytes:
+                            raise SafeFetchError(
+                                f"response exceeds the {max_bytes}-byte bound"
+                            )
+                    return SafeResponse(
+                        status_code=response.status_code,
+                        headers={k.lower(): v for k, v in response.headers.items()},
+                        content=bytes(body),
+                        url=str(response.url),
+                    )
+        except httpx.TimeoutException as exc:
+            raise SafeFetchError("request timed out") from exc
+        except httpx.HTTPError as exc:
+            raise SafeFetchError(f"transport error ({type(exc).__name__})") from exc
+    raise SafeFetchError(f"too many redirects (max {redirects})")

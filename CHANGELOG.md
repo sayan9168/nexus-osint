@@ -1,5 +1,42 @@
 # Changelog
 
+## [3.14.0] - 2026-12-19 — Phase 8: OpenAPI, Webhooks, Plugin SDK & Integrations
+### Added
+- **OpenAPI/Swagger polish** — 47-tag catalogue with per-tag descriptions,
+  expanded API description (auth contract, evidence provenance, AI labelling,
+  integration guarantees); `/docs`, `/redoc`, `/openapi.json` all served and
+  covered by schema tests.
+- **Outbound webhooks** — admin-managed (`source:manage`) registrations in
+  the new `webhooks` table (migration `0004_webhooks`). Events:
+  `case.created`, `evidence.created`, `task.done`. Deliveries are
+  HMAC-SHA256 signed (`X-Nexus-Signature: t=<ts>,s=<hex>` over `t.body`),
+  SSRF-preflighted via the shared `safe_post`, bounded (10 s, 4 KB
+  responses), failure-isolated and audited (`webhook.register/delete/deliver`).
+  Fire-and-forget scheduling never blocks API requests.
+- **Plugin SDK** — `osint_core/plugin_loader.py` discovers operator-installed
+  adapter plugins in `NEXUS_PLUGIN_DIR`: each `*.py` declares
+  `PLUGIN_API_VERSION = 1` + `ADAPTERS = [...]`; declarations are validated
+  (name charset, `plugin:` source_id prefix, known entity types, callable
+  run) and registered as Phase-5 `AdapterSpec`s so plugins inherit
+  availability/env-gating, SSRF preflight, attribution and audit.
+  Failure-isolated: broken plugins are logged and skipped. Complements the
+  existing in-process SDK v2 registry (`osint_core/plugins.py`).
+- **MISP / TheHive / Elastic exports** — `POST /api/v1/integrations/{kind}/export`
+  (MISP event, TheHive case+observables, Elasticsearch `_bulk` NDJSON).
+  Env-gated (`MISP_URL`/`THEHIVE_URL`/`ELASTIC_URL` + keys): unconfigured →
+  200 `degraded` with **no data sent**; configured → SSRF-preflighted POST
+  with per-target auth headers; every attempt audited
+  (`integration.export`). `GET /api/v1/integrations/status` shows
+  configured state. Payload builders are pure functions with shape tests.
+
+### Security
+- Webhook/integration URLs are operator config only; `safe_post` now
+  supports raw signed bodies (exact-byte signatures) while keeping
+  per-hop preflight and 307/308-only body replay.
+- Webhook payloads are minimal envelopes (ids/labels, ≤16 KB) — never
+  bulk evidence; secrets are per-hook random hex returned only to admins.
+
+## [3.13.0] - 2026-12-18 — Phase 7: AI-Assisted Analysis
 ## [3.13.0] - 2026-12-18 — Phase 7: AI-Assisted Analysis
 ### Added
 - **AI-assisted case summarization** — `POST /api/v1/ai/summarize` builds a

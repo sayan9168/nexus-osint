@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from api.security import require_permission
+from osint_core import webhooks
 from osint_core.adapters import (
     SafeFetchError,
     catalog_list,
@@ -131,4 +132,9 @@ async def run_adapter(
                 ),
             )
             result["evidence_stored"] = True
+            webhooks.schedule("evidence.created", {
+                "case_id": payload.case_id, "source": spec.source_id,
+                "target": target, "adapter": spec.name,
+                "confidence": float(result.get("confidence") or 0.5),
+            })
     return result

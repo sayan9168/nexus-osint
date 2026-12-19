@@ -197,6 +197,36 @@ analytics, never a privileged actor**:
    answer with `degraded_reason` — availability of analysis never depends
    on a model being up.
 
+## Outbound webhooks, integrations & plugins (Phase 8)
+
+1. **Webhook registrations are admin-only** (`source:manage`): the list
+   reveals delivery URLs and signing secrets. URLs must be http(s) with
+   a hostname; **every delivery** goes through the shared SSRF preflight
+   (`safe_post`) so a registered target cannot be loopback/RFC1918/
+   link-local/cloud-metadata — same rule as collection adapters.
+2. **Signed, minimal payloads.** Deliveries are HMAC-SHA256 signed per
+   hook (`X-Nexus-Signature: t=<ts>,s=<hex>` over `t.body` — the exact
+   bytes sent, so receivers can verify and reject replays). Envelopes
+   carry ids/labels only (≤16 KB) — never bulk evidence rows.
+3. **Bounded, isolated delivery.** One attempt per hook per event, 10 s
+   timeout, 4 KB response cap, failures contained per hook and audited
+   (`webhook.deliver`); scheduling is fire-and-forget so a dead receiver
+   never blocks an API request.
+4. **Integration egress is env-gated and audited.** MISP/TheHive/Elastic
+   activate only from operator env config (`*_URL`); unconfigured calls
+   degrade to `200 {"status": "degraded"}` with **zero egress**.
+   Configured exports are SSRF-preflighted with per-target auth headers,
+   and **every attempt** (degraded/blocked/ok/error) writes an
+   `integration.export` audit event. Payload builders default to the
+   least-egress posture (MISP distribution `0` = organisation only).
+5. **Plugin code is operator-installed** (same trust level as
+   site-packages): the loader never fetches code, validates every
+   declaration (name charset, mandatory `plugin:` source_id so plugins
+   cannot masquerade as built-ins, known entity types, callable run) and
+   is failure-isolated. Plugin adapters inherit the standard SSRF,
+   env-gating, attribution and audit layers because they register as
+   ordinary `AdapterSpec`s — see `docs/PLUGIN_SDK.md`.
+
 ## Safe extension rules
 
 Plugins should collect only public or explicitly authorized data, respect provider

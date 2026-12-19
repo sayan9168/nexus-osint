@@ -220,6 +220,40 @@ only when `LLM_API_KEY` is set. Every response includes `ai_assisted`,
 the copilot panel tags answers `[AI-assisted · llm]` accordingly. Legacy
 `POST /v3/lab/copilot/{case_id}` (deterministic) is untouched.
 
+## Integrations, webhooks & plugins (Phase 8)
+
+```
+Webhooks (admin, source:manage)
+  register → webhooks table (url, secret, events)      migration 0004_webhooks
+  fire points: cases.create → case.created
+               adapters.run (evidence stored) → evidence.created
+               tasks.patch → done-transition → task.done
+  schedule() → asyncio task → dispatch() → deliver() per hook
+    └─ safe_post (SSRF preflight each hop, 10 s, 4 KB resp)
+    └─ HMAC-SHA256 signature over t.body → X-Nexus-Signature
+    └─ audit webhook.deliver {delivered, failed}   (failures isolated)
+
+Integrations (analyst, job:run)
+  POST /api/v1/integrations/{misp|thehive|elastic}/export
+    ├─ env-gated: *_URL empty → 200 degraded, no egress, audited
+    ├─ pure builders: build_misp_event / build_thehive_case /
+    │                 build_es_documents (NDJSON _bulk)
+    └─ safe_post with per-target auth (MISP key / Bearer / ApiKey)
+
+Plugin loader (startup)
+  NEXUS_PLUGIN_DIR/*.py → validate_spec → AdapterSpec into SPECS
+    (failure-isolated; env-gated via env_required; same audit/SSRF path)
+  complements osint_core/plugins.py (in-process SDK v2 registry)
+
+OpenAPI: openapi_tags (47 tags, described) + expanded info.description;
+/docs, /redoc, /openapi.json covered by tests/test_openapi.py
+```
+
+New modules: `osint_core/webhooks.py`, `osint_core/integrations.py`,
+`osint_core/plugin_loader.py`, `api/routes/webhooks.py`,
+`api/routes/integrations.py`, `adapters/http.safe_post` (raw-content
+POST with per-hop preflight; 307/308-only body replay).
+
 ## Persistence: SQLite (dev) / PostgreSQL (production)
 
 `osint_core/persistence.py` exposes a single `Database` API used by the whole domain

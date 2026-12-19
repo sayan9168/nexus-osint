@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS evidence_feedback(id TEXT PRIMARY KEY,evidence_id TEX
 CREATE TABLE IF NOT EXISTS case_tasks(id TEXT PRIMARY KEY,case_id TEXT NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'open',assignee TEXT,priority TEXT NOT NULL DEFAULT 'medium',created_by TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,completed_at TEXT,FOREIGN KEY(case_id) REFERENCES cases(id) ON DELETE CASCADE);
 CREATE INDEX IF NOT EXISTS idx_case_tasks_case ON case_tasks(case_id);
 CREATE INDEX IF NOT EXISTS idx_case_tasks_status ON case_tasks(status);
+CREATE TABLE IF NOT EXISTS webhooks(id TEXT PRIMARY KEY,url TEXT NOT NULL,secret TEXT NOT NULL,events_json TEXT NOT NULL DEFAULT '[]',active INTEGER NOT NULL DEFAULT 1,created_by TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_webhooks_active ON webhooks(active);
 CREATE INDEX IF NOT EXISTS idx_feedback_evidence ON evidence_feedback(evidence_id);
 """
 

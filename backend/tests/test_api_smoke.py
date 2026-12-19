@@ -81,6 +81,8 @@ PATH_VALUES = {
     "run_id": lambda: str(uuid.uuid4()),
     "name": lambda: "brand_protection",
     "adapter": lambda: "typosquat",
+    "kind": lambda: "misp",
+    "hook_id": lambda: str(uuid.uuid4()),
     "role": lambda: "admin",
     "ip": lambda: "8.8.8.8",
     "asn": lambda: "15169",
@@ -102,6 +104,8 @@ QUERY_VALUES = {
 
 PROP_VALUES = {
     "case_id": "pending",
+    "kind": "misp",
+    "hook_id": "does-not-exist",
     "name": "smoke-case",
     "description": "smoke test case",
     "target": "example.com",
