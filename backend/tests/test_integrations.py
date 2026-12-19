@@ -123,7 +123,7 @@ def test_misp_event_shape(client, admin_headers, case_id):
     assert event["distribution"] == "0"  # org-only distribution by default
     assert any(t["name"] == "nexus-osint:export" for t in event["Tag"])
     values = [a["value"] for a in event["Attribute"]]
-    assert any("example.com" in v for v in values)
+    assert any(v == "example.com" for v in values)  # exact canonical, no substring
     assert all(a["to_ids"] is False for a in event["Attribute"])
 
 
@@ -135,7 +135,7 @@ def test_thehive_case_shape(client, admin_headers, case_id):
     assert case["title"].startswith("NEXUS-OSINT")
     assert "case:" + case_id in case["tags"]
     obs_values = {o["value"] for o in case["observables"]}
-    assert "example.com" in obs_values
+    assert any(v == "example.com" for v in obs_values)  # exact canonical
     assert all(o["ioc"] is True for o in case["observables"])
 
 
