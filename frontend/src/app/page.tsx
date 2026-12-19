@@ -4,7 +4,7 @@ import {useRouter} from "next/navigation";
 const API=process.env.NEXT_PUBLIC_API_URL||"http://localhost:8000/api/v1";
 type Case={id:string,name:string,description:string,status:string,workflow:string,authorized:boolean,tags:string[],targets:string[],evidence:any[],notes:any[]};
 async function api(path:string,token:string,options:RequestInit={}){const r=await fetch(API+path,{...options,headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`,...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||`HTTP ${r.status}`);return d}
-const TABS=[{id:"overview",label:"Overview",icon:"◈"},{id:"evidence",label:"Evidence",icon:"⬢"},{id:"lab",label:"NEXUS LAB",icon:"⬣",badge:"NEW"},{id:"omni",label:"OMNI",icon:"⬔",badge:"45+"},{id:"entities",label:"Entities",icon:"⬡"},{id:"jobs",label:"Jobs",icon:"⚡"},{id:"graph",label:"Graph",icon:"◎"},{id:"timeline",label:"Timeline",icon:"◷"},{id:"score",label:"Score",icon:"◆"},{id:"reports",label:"Reports",icon:"▭"},{id:"audit",label:"Audit",icon:"⬔"},{id:"intel",label:"Intel",icon:"⬢"},{id:"workflow",label:"Workflow",icon:"✦"}] as const;
+const TABS=[{id:"overview",label:"Overview",icon:"◈"},{id:"evidence",label:"Evidence",icon:"⬢"},{id:"lab",label:"NEXUS LAB",icon:"⬣",badge:"NEW"},{id:"omni",label:"OMNI",icon:"⬔",badge:"45+"},{id:"entities",label:"Entities",icon:"⬡"},{id:"jobs",label:"Jobs",icon:"⚡"},{id:"graph",label:"Graph",icon:"◎"},{id:"timeline",label:"Timeline",icon:"◷"},{id:"score",label:"Score",icon:"◆"},{id:"tasks",label:"Tasks",icon:"☑"},{id:"reports",label:"Reports",icon:"▭"},{id:"audit",label:"Audit",icon:"⬔"},{id:"intel",label:"Intel",icon:"⬢"},{id:"workflow",label:"Workflow",icon:"✦"}] as const;
 const LABS=[{id:"prism",label:"Prism Vault",icon:"◆",desc:"Holographic evidence"},{id:"neural",label:"Neural Mesh",icon:"⟁",desc:"Inferred correlations"},{id:"shadow",label:"Shadow 360",icon:"⬢",desc:"6-axis profile"},{id:"prophet",label:"Prophet",icon:"◈",desc:"Causality + forecast"},{id:"quantum",label:"Quantum",icon:"⌖",desc:"NL → graph"}] as const;
 
 export default function Home(){
@@ -13,6 +13,7 @@ export default function Home(){
  const [cases,setCases]=useState<Case[]>([]);const [selected,setSelected]=useState<Case|null>(null);
  const [target,setTarget]=useState("");const [tab,setTab]=useState("overview");
  const [jobs,setJobs]=useState<any[]>([]);const [intel,setIntel]=useState<any>(null);const [audit,setAudit]=useState<any[]>([]);const [entities,setEntities]=useState<any[]>([]);const [meta,setMeta]=useState<any>(null);const [tags,setTags]=useState("");const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [q,setQ]=useState("");const [sideOpen,setSideOpen]=useState(false);
+ const [tasks,setTasks]=useState<any[]>([]);const [taskCounts,setTaskCounts]=useState<any>({});const [newTask,setNewTask]=useState("");const [taskAssignee,setTaskAssignee]=useState("");
  // LAB states
  const [labTab,setLabTab]=useState("prism");
  const [prism,setPrism]=useState<any>(null); const [neural,setNeural]=useState<any>(null); const [neuralThr,setNeuralThr]=useState(0.52);
@@ -38,13 +39,14 @@ export default function Home(){
      return;
    }
    if(!selected) return;
+   if(t==="tasks"){const d=await api(`/tasks/?case_id=${selected.id}`,token);setTasks(d.tasks||[]);setTaskCounts(d.counts||{});}
    if(t==="audit")setAudit((await api("/platform/audit",token)).events);if(t==="jobs")await pollJobs();if(t==="intel"&&target)setIntel(await api("/intelligence/dns-rdap",token,{method:"POST",body:JSON.stringify({domain:target.replace(/^https?:\/\//,"").split("/")[0]})}));if(t==="entities")setEntities((await api(`/intelligence/entities/${selected.id}`,token)).entities||[]);if(t==="workflow")setMeta(await api(`/workflow/${selected.id}/meta`,token));if(t==="lab"){ // preload prism
    try{ setPrism(await api(`/v3/lab/prism/${selected.id}`,token)); }catch{}
    try{ if(!entities.length) setEntities((await api(`/intelligence/entities/${selected.id}`,token)).entities||[]); }catch{}
  }}catch(e:any){setError(e.message)}}
  async function saveMeta(){if(!selected)return;try{const m=await api(`/workflow/${selected.id}/meta`,token,{method:"PATCH",body:JSON.stringify({tags:tags.split(",").map(x=>x.trim()).filter(Boolean),workflow:meta?.workflow,status:meta?.status})});setMeta(m);await loadCases()}catch(e:any){setError(e.message)}}
  async function closeCase(){if(!selected)return;try{const c=await api(`/cases/${selected.id}/close`,token,{method:"POST"});setSelected(c);await loadCases()}catch(e:any){setError(e.message)}}
- async function downloadReport(kind:"md"|"html"|"json"){if(!selected)return;try{const path=kind==="json"?`/reports/${selected.id}.json`:`/reports/${selected.id}.${kind}`;const r=await fetch(API+path,{headers:{Authorization:`Bearer ${token}`}});if(!r.ok)throw new Error(`Report HTTP ${r.status}`);const blob=await r.blob();const url=URL.createObjectURL(blob);window.open(url,"_blank","noopener,noreferrer");setTimeout(()=>URL.revokeObjectURL(url),60000)}catch(e:any){setError(e.message)}}
+ async function downloadReport(kind:"md"|"html"|"json"|"pdf"|"docx"){if(!selected)return;try{const path=`/reports/${selected.id}.${kind}`;const r=await fetch(API+path,{headers:{Authorization:`Bearer ${token}`}});if(!r.ok)throw new Error(`Report HTTP ${r.status}`);const blob=await r.blob();const url=URL.createObjectURL(blob);window.open(url,"_blank","noopener,noreferrer");setTimeout(()=>URL.revokeObjectURL(url),60000)}catch(e:any){setError(e.message)}}
  function openSpatial(){if(!selected){setError("Select a case first — spatial layers are case-aware.");return}router.push(`/spatial?case=${encodeURIComponent(selected.id)}`)}
 
  // LAB fetchers
@@ -53,10 +55,14 @@ export default function Home(){
  async function fetchShadow(){if(!selected||!shadowId) return;try{setShadow(await api(`/v3/lab/shadow/${selected.id}/${encodeURIComponent(shadowId)}`,token))}catch(e:any){setError(e.message)}}
  async function fetchProphet(){if(!selected)return;try{setProphet(await api(`/v3/lab/prophet/${selected.id}?horizon=3`,token))}catch(e:any){setError(e.message)}}
  async function fetchQuantum(){if(!selected||!quantumQ.trim())return;try{setQuantum(await api(`/v3/lab/quantum/${selected.id}`,token,{method:"POST",body:JSON.stringify({query:quantumQ})}))}catch(e:any){setError(e.message)}}
- async function askCopilot(){if(!selected||!copilotQ.trim())return;try{const r=await api(`/v3/lab/copilot/${selected.id}`,token,{method:"POST",body:JSON.stringify({question:copilotQ})}); setCopilotMsgs(m=>[...m,{q:copilotQ,a:r.answer}]); setCopilotQ("")}catch(e:any){setError(e.message)}}
+ async function askCopilot(){if(!selected||!copilotQ.trim())return;try{const r=await api(`/ai/query`,token,{method:"POST",body:JSON.stringify({question:copilotQ,case_id:selected.id})}); const tag=r.ai_assisted?` [AI-assisted · ${r.mode}]`:""; setCopilotMsgs(m=>[...m,{q:copilotQ,a:`${r.answer}${tag}`}]); setCopilotQ("")}catch(e:any){setError(e.message)}}
+ async function askCaseSummary(){if(!selected)return;try{const r=await api(`/ai/summarize`,token,{method:"POST",body:JSON.stringify({case_id:selected.id})}); const bullets=(xs:any[])=>(xs||[]).map((x:string)=>`\u2022 ${x}`).join("\n"); const label=r.ai_assisted?`AI-assisted summary (mode ${r.mode}${r.model?` · ${r.model}`:""})`:`Deterministic summary${r.degraded_reason?` · ${r.degraded_reason}`:""}`; const a=`${r.headline}\n\n${bullets(r.findings)}\n\nRisks:\n${bullets(r.risks)}\n\nNext steps:\n${bullets(r.next_steps)}\n\n[${label}]`; setCopilotMsgs(m=>[...m,{q:"Summarize this case",a}])}catch(e:any){setError(e.message)}}
  async function queryOmni(){if(!omniTarget.trim())return; setOmniBusy(true); try{ const r=await api(`/v3/omni/query`,token,{method:"POST",body:JSON.stringify({target:omniTarget.trim(), target_type:omniType})}); setOmniRes(r);}catch(e:any){setError(e.message)}finally{setOmniBusy(false)}}
  async function fetchOmniCatalog(){try{setOmniCat(await api(`/v3/omni/catalog`,token))}catch(e:any){setError(e.message)}}
 
+ async function addTask(){if(!selected||!newTask.trim())return;try{await api("/tasks/",token,{method:"POST",body:JSON.stringify({case_id:selected.id,title:newTask.trim(),assignee:taskAssignee.trim()||null})});setNewTask("");setTaskAssignee("");const d=await api(`/tasks/?case_id=${selected.id}`,token);setTasks(d.tasks);setTaskCounts(d.counts)}catch(e:any){setError(e.message)}}
+ async function cycleTask(t:any){const next=t.status==="open"?"in_progress":t.status==="in_progress"?"done":"open";try{await api(`/tasks/${t.id}`,token,{method:"PATCH",body:JSON.stringify({status:next})});const d=await api(`/tasks/?case_id=${selected!.id}`,token);setTasks(d.tasks);setTaskCounts(d.counts)}catch(e:any){setError(e.message)}}
+ async function removeTask(t:any){try{await api(`/tasks/${t.id}`,token,{method:"DELETE"});const d=await api(`/tasks/?case_id=${selected!.id}`,token);setTasks(d.tasks);setTaskCounts(d.counts)}catch(e:any){setError(e.message)}}
  const filteredCases=cases.filter(c=>!q|| c.name.toLowerCase().includes(q.toLowerCase()) || c.id.toLowerCase().includes(q.toLowerCase()));
  const evidenceQ=(selected?.evidence||[]).filter(e=> !q || JSON.stringify(e).toLowerCase().includes(q.toLowerCase()));
 
@@ -140,6 +146,12 @@ export default function Home(){
       <aside className={`${sideOpen?"flex":"hidden"} md:flex flex-col gap-4 md:sticky md:top-[76px] h-fit`}>
         <div className="rounded-2xl bg-gradient-to-b from-[#0c1a2e] to-[#08111e] border border-[#142a4a] p-3 shadow-[0_12px_40px_rgba(0,0,0,.35)]">
           <button onClick={openSpatial} className="w-full py-3 rounded-xl bg-gradient-to-r from-[#00e5ff] to-[#7b2cff] text-[#02070e] font-extrabold shadow-[0_0_18px_rgba(0,229,255,.22)] hover:translate-y-[-1px] transition">◎ Open Spatial Intelligence</button>
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            <button onClick={()=>router.push("/graph2d")} title="2D relationship graph (React Flow)" className="py-2.5 rounded-xl bg-[#071325] border border-[#1a3560] text-[#7beaff] text-xs font-bold hover:border-[#00e5ff]/30 transition">⬡ 2D Graph</button>
+            <button onClick={()=>router.push("/timeline")} title="Case timeline (evidence + events)" className="py-2.5 rounded-xl bg-[#071325] border border-[#1a3560] text-[#7beaff] text-xs font-bold hover:border-[#00e5ff]/30 transition">◷ Timeline</button>
+            <button onClick={()=>router.push("/dashboard")} title="Platform usage dashboard" className="py-2.5 rounded-xl bg-[#071325] border border-[#1a3560] text-[#7beaff] text-xs font-bold hover:border-[#00e5ff]/30 transition">▤ Stats</button>
+            <button onClick={()=>router.push("/adapters")} title="Source adapters (Shodan, Censys, HIBP, DeHashed, SOCMINT, typosquat, EXIF, Nmap)" className="py-2.5 rounded-xl bg-[#071325] border border-[#1a3560] text-[#7beaff] text-xs font-bold hover:border-[#00e5ff]/30 transition">⚙ Adapters</button>
+          </div>
           <button onClick={()=>setTab("lab")} className="mt-2 w-full py-3 rounded-xl bg-[#071325] border border-[#00e5ff]/30 text-[#7beaff] font-bold hover:bg-[#0a1830] transition flex items-center justify-center gap-2">⬣ NEXUS LAB <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#00e5ff] text-[#02070e] font-black">NEW</span></button>
           {user.role!=="viewer"&&<button onClick={createCase} className="mt-2 w-full py-3 rounded-xl bg-[#0a1830] border border-[#1a3560] text-[#eaf2ff] font-bold hover:border-[#00e5ff]/30 transition">＋ New Investigation</button>}
           <div className="mt-3 relative">
@@ -611,6 +623,41 @@ export default function Home(){
             </div>
           )}
 
+          {tab==="tasks"&&(
+            <div className="rounded-2xl bg-[#0c1a2e] border border-[#142a4a] p-4">
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold">Case tasks</h3>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[#8ea6c0]">
+                  {taskCounts.open||0} open · {taskCounts.in_progress||0} active · {taskCounts.done||0} done
+                </span>
+              </div>
+              <p className="text-sm text-[#8ea6c0]">Collaborative work tracking — every change is audited on the case activity feed.</p>
+              <div className="mt-3 flex gap-2">
+                <input value={newTask} onChange={e=>setNewTask(e.target.value)} onKeyDown={e=>e.key==="Enter"&&addTask()} placeholder="New task title…" className="flex-1 px-3 py-2.5 rounded-xl bg-[#071325] border border-[#1a3560] text-sm placeholder:text-[#5b7590] outline-none focus:border-[#00e5ff]/30"/>
+                <input value={taskAssignee} onChange={e=>setTaskAssignee(e.target.value)} placeholder="assignee (optional)" className="w-44 px-3 py-2.5 rounded-xl bg-[#071325] border border-[#1a3560] text-sm placeholder:text-[#5b7590] outline-none focus:border-[#00e5ff]/30"/>
+                <button onClick={addTask} disabled={!newTask.trim()} className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#00e5ff] to-[#7b2cff] text-[#02070e] font-extrabold text-sm disabled:opacity-40">＋ Add</button>
+              </div>
+              <div className="mt-3 grid gap-2">
+                {tasks.length===0&&<div className="text-sm text-[#5b7590] font-mono">No tasks yet.</div>}
+                {tasks.map(t=>(
+                  <div key={t.id} className="flex items-center gap-3 p-3 rounded-xl bg-[#071325] border border-[#142a4a] hover:border-[#00e5ff]/20 transition">
+                    <button onClick={()=>cycleTask(t)} title="Click to advance status" className={`shrink-0 w-8 h-8 rounded-lg border grid place-items-center text-xs font-bold ${t.status==="done"?"bg-[#00ff9d]/15 border-[#00ff9d]/40 text-[#00ff9d]":t.status==="in_progress"?"bg-[#ffcf70]/15 border-[#ffcf70]/40 text-[#ffcf70]":"bg-white/5 border-white/10 text-[#5b7590]"}`}>
+                      {t.status==="done"?"✓":t.status==="in_progress"?"▶":"○"}
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <div className={`text-sm font-bold truncate ${t.status==="done"?"line-through text-[#5b7590]":""}`}>{t.title}</div>
+                      <div className="text-[10px] font-mono text-[#5b7590]">
+                        {t.status} · {t.priority} · by {t.created_by}{t.assignee?` → ${t.assignee}`:" · unassigned"}
+                      </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${t.priority==="high"?"bg-[#ff2e6b]/15 text-[#ff9eb5]":t.priority==="low"?"bg-white/5 text-[#5b7590]":"bg-[#ffcf70]/15 text-[#ffcf70]"}`}>{t.priority}</span>
+                    <button onClick={()=>removeTask(t)} className="px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[#8ea6c0] text-xs hover:text-[#ff9eb5] transition">✕</button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {tab==="reports"&&(
             <div className="rounded-2xl bg-[#0c1a2e] border border-[#142a4a] p-4">
               <h3 className="font-bold">Deterministic reports</h3>
@@ -620,6 +667,8 @@ export default function Home(){
                   {k:"md",title:"Markdown",desc:"Human-readable report",icon:"▭",color:"from-[#00e5ff]/15 to-transparent"},
                   {k:"html",title:"HTML",desc:"Shareable styled report",icon:"◈",color:"from-[#7b2cff]/15 to-transparent"},
                   {k:"json",title:"JSON Bundle",desc:"Machine-readable + LAB",icon:"⬢",color:"from-[#00ff9d]/10 to-transparent"},
+                  {k:"pdf",title:"PDF",desc:"Print-ready export",icon:"⎙",color:"from-[#ff6bd6]/15 to-transparent"},
+                  {k:"docx",title:"DOCX",desc:"Editable analyst document",icon:"✎",color:"from-[#ffcf70]/15 to-transparent"},
                 ].map(c=>(
                   <button key={c.k} onClick={()=>downloadReport(c.k as any)} disabled={!selected} className={`text-left p-4 rounded-2xl bg-gradient-to-b ${c.color} to-[#071325] border border-[#1a3560] hover:border-[#00e5ff]/30 transition disabled:opacity-40`}>
                     <div className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 grid place-items-center text-[#7beaff]">{c.icon}</div>
@@ -700,9 +749,10 @@ export default function Home(){
           </div>
           <div className="p-3 border-t border-[#1a3560] flex gap-2">
             <input value={copilotQ} onChange={e=>setCopilotQ(e.target.value)} onKeyDown={e=>e.key==="Enter"&&askCopilot()} placeholder="Ask copilot…" className="flex-1 px-3 py-3 rounded-xl bg-[#071325] border border-[#1a3560] text-sm outline-none placeholder:text-[#5b7590]"/>
+            <button onClick={askCaseSummary} title="Generate a case summary" className="px-3 py-3 rounded-xl bg-[#7b2cff]/20 border border-[#7b2cff]/50 text-[#c9b8ff] text-sm font-bold">Σ</button>
             <button onClick={askCopilot} className="px-4 py-3 rounded-xl bg-white text-[#02070e] font-bold text-sm">Send</button>
           </div>
-          <div className="px-3 pb-3 text-[11px] font-mono text-[#5b7590]">Deterministic — no external LLM. Answers use only this case's evidence/entities.</div>
+          <div className="px-3 pb-3 text-[11px] font-mono text-[#5b7590]">Answers come from case data only — labelled AI-assisted when an LLM is configured (LLM_ENABLED), deterministic otherwise.</div>
         </div>
       </div>
     )}

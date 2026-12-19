@@ -1,0 +1,27 @@
+# Exposed AI infrastructure playbook — survey a domain or IP for exposure.
+name: exposed_ai_infra
+description: >-
+  Survey a domain or IP that may front AI/model infrastructure: DNS/RDAP plus
+  certificate transparency expansion, reverse DNS on discovered addresses,
+  TLS posture checks, and correlation rules for exposure signals.
+target_types: [domain, ip]
+max_depth: 2
+max_followups: 35
+steps:
+  - adapter: collect
+  - adapter: dns_rdap
+    entity_type: domain
+followups:
+  domain: [crt_subdomains, dns_rdap]
+  ip: [reverse_dns]
+  url: [http_probe]
+rule_names:
+  - cert_name_exposure
+  - non_public_address
+  - degraded_sources
+  - weak_transport_headers
+  - expiring_certificates
+  - outdated_tls
+  - unstable_resolutions
+  - corroborated_signals
+  - coverage_gaps

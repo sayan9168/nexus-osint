@@ -1,0 +1,30 @@
+# Brand protection playbook — watch a brand domain for lookalikes and exposure.
+# Edit `params.brand` to the brand domain you are defending.
+name: brand_protection
+description: >-
+  Collect DNS/RDAP and certificate-transparency data for a brand domain,
+  expand passively to discovered hosts, and flag lookalike domains,
+  certificate-name exposure and evidence-quality issues.
+target_types: [domain]
+max_depth: 2
+max_followups: 40
+params:
+  brand: example.com
+  subdomain_threshold: "10"
+steps:
+  - adapter: dns_rdap
+  - adapter: crt_subdomains
+  - adapter: collect
+followups:
+  domain: [dns_rdap, crt_subdomains]
+  ip: [reverse_dns]
+  url: [http_probe]
+rule_names:
+  - brand_lookalikes
+  - identity_lookalikes
+  - cert_name_exposure
+  - degraded_sources
+  - stale_collection
+  - corroborated_signals
+  - weak_single_sources
+  - coverage_gaps

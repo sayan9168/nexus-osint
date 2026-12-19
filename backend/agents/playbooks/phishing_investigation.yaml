@@ -1,0 +1,26 @@
+# Phishing investigation playbook — triage a suspicious URL or domain.
+name: phishing_investigation
+description: >-
+  Probe a suspected phishing URL/domain with bounded public-source collectors,
+  expand passively to related hosts, and flag transport weaknesses, redirect
+  hops, fresh registration, email-auth gaps and non-public addresses.
+target_types: [url, domain]
+max_depth: 2
+max_followups: 30
+steps:
+  - adapter: collect
+  - adapter: dns_rdap
+    entity_type: domain
+followups:
+  url: [http_probe]
+  domain: [dns_rdap]
+  ip: [reverse_dns]
+rule_names:
+  - weak_transport_headers
+  - cross_domain_hops
+  - insecure_links
+  - recent_registration
+  - email_authentication
+  - mismatched_email_domains
+  - non_public_address
+  - degraded_sources

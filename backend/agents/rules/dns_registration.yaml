@@ -1,0 +1,26 @@
+# DNS, registration and email-authentication rules.
+- name: recent_registration
+  description: Freshly registered domains are disproportionately abused.
+  predicate: new_registration
+  severity: medium
+  confidence: 0.75
+  params:
+    registration_max_age_days: "60"
+
+- name: email_authentication
+  description: Missing SPF/DMARC or a permissive SPF '+all' enables spoofing.
+  predicate: email_auth_gaps
+  severity: medium
+  confidence: 0.7
+
+- name: unstable_resolutions
+  description: A domain resolving to different address sets across observations.
+  predicate: conflicting_addresses
+  severity: medium
+  confidence: 0.7
+
+- name: mismatched_email_domains
+  description: Email entities outside the investigated domain are a phishing signal.
+  predicate: email_domain_mismatch
+  severity: high
+  confidence: 0.75

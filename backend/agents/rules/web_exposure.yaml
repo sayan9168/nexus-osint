@@ -1,0 +1,30 @@
+# Web exposure rules — transport, redirects, headers and TLS posture.
+- name: insecure_links
+  description: Plaintext HTTP observations weaken any transport-sensitive assessment.
+  predicate: insecure_scheme
+  severity: medium
+  confidence: 0.65
+
+- name: cross_domain_hops
+  description: Redirects that leave the investigated host deserve a look.
+  predicate: cross_domain_redirect
+  severity: medium
+  confidence: 0.7
+
+- name: weak_transport_headers
+  description: Missing HSTS/CSP on a page weakens the transport posture.
+  predicate: missing_security_headers
+  severity: medium
+  confidence: 0.7
+
+- name: outdated_tls
+  description: TLS versions older than 1.2 are a concrete exposure.
+  predicate: weak_tls
+  severity: high
+  confidence: 0.8
+
+- name: expiring_certificates
+  description: Expired or soon-expiring certificates break trust chains.
+  predicate: tls_expiry
+  severity: high
+  confidence: 0.8
