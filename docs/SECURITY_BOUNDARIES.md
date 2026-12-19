@@ -100,6 +100,43 @@ primitives, background jobs, graph analysis, and deterministic reporting.
   (300 nodes / 600 edges) and adds no collection, no new outbound calls and
   no server-side graph mutation.
 
+## Source adapter controls (Phase 5)
+
+- **Paid keys are opt-in and never required** — Shodan, Censys, HIBP and
+  DeHashed degrade to `status: "degraded"` with the missing env var named
+  when unconfigured; no key material ever appears in responses, logs or
+  audit metadata (provider exceptions are reduced to their type name).
+  The catalog endpoint performs no network calls.
+- **SSRF preflight on every outbound request** — including fixed provider
+  hosts and the EXIF image fetch: http/https only, every resolved address
+  must be public, redirects re-preflighted per hop (max 3), streamed body
+  caps (128 KB–8 MB). Internal, loopback, link-local, metadata-service and
+  reserved ranges are unreachable through any adapter; refusals are
+  audited (`adapter.blocked`) and returned as 400.
+- **Consent gates for active checks** — EXIF fetches and Nmap scans require
+  `authorized=true` per request (checkbox in the UI, 400 otherwise), and
+  Nmap additionally requires the deployment switch `NEXUS_NMAP_ENABLED`
+  (default **off**) plus a public-only target validated *before* the
+  subprocess starts. Active runs are audited as `active_scan`. Nmap runs
+  as an argument list (never a shell), connect-scan only, top-ports
+  bounded to 1000, with host and wall-clock timeouts.
+- **Licensed breach data is handled conservatively** — DeHashed credential
+  values (`password`, `hashed_password`, `password_hash`) are redacted at
+  the adapter boundary and never persisted as evidence; only breach/account
+  metadata is stored. HIBP returns breach *metadata* only (the platform
+  never downloads or stores leaked databases).
+- **SOCMINT stays on public APIs** — GitHub/GitLab/Hacker News public JSON
+  endpoints only, plain-handle targets (no arbitrary URL fetching),
+  per-source 403/429 honoured and reported as degraded sources with no
+  retry loop. No private-account access, no authenticated scraping, no
+  robots.txt circumvention, no facial recognition or biometric processing
+  anywhere in the adapter set; EXIF geotags are reported as image-file
+  content with an explicit privacy note.
+- **Defensive-by-design typosquatting** — the generator produces lookalike
+  candidates for *detection* (brand protection), resolves them through DNS
+  only, never connects to the candidates, and is bounded (40 candidates,
+  12 s resolution budget).
+
 ## Safe extension rules
 
 Plugins should collect only public or explicitly authorized data, respect provider

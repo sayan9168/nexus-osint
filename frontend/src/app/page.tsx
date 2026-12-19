@@ -140,10 +140,11 @@ export default function Home(){
       <aside className={`${sideOpen?"flex":"hidden"} md:flex flex-col gap-4 md:sticky md:top-[76px] h-fit`}>
         <div className="rounded-2xl bg-gradient-to-b from-[#0c1a2e] to-[#08111e] border border-[#142a4a] p-3 shadow-[0_12px_40px_rgba(0,0,0,.35)]">
           <button onClick={openSpatial} className="w-full py-3 rounded-xl bg-gradient-to-r from-[#00e5ff] to-[#7b2cff] text-[#02070e] font-extrabold shadow-[0_0_18px_rgba(0,229,255,.22)] hover:translate-y-[-1px] transition">◎ Open Spatial Intelligence</button>
-          <div className="mt-2 grid grid-cols-3 gap-1.5">
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
             <button onClick={()=>router.push("/graph2d")} title="2D relationship graph (React Flow)" className="py-2.5 rounded-xl bg-[#071325] border border-[#1a3560] text-[#7beaff] text-xs font-bold hover:border-[#00e5ff]/30 transition">⬡ 2D Graph</button>
             <button onClick={()=>router.push("/timeline")} title="Case timeline (evidence + events)" className="py-2.5 rounded-xl bg-[#071325] border border-[#1a3560] text-[#7beaff] text-xs font-bold hover:border-[#00e5ff]/30 transition">◷ Timeline</button>
             <button onClick={()=>router.push("/dashboard")} title="Platform usage dashboard" className="py-2.5 rounded-xl bg-[#071325] border border-[#1a3560] text-[#7beaff] text-xs font-bold hover:border-[#00e5ff]/30 transition">▤ Stats</button>
+            <button onClick={()=>router.push("/adapters")} title="Source adapters (Shodan, Censys, HIBP, DeHashed, SOCMINT, typosquat, EXIF, Nmap)" className="py-2.5 rounded-xl bg-[#071325] border border-[#1a3560] text-[#7beaff] text-xs font-bold hover:border-[#00e5ff]/30 transition">⚙ Adapters</button>
           </div>
           <button onClick={()=>setTab("lab")} className="mt-2 w-full py-3 rounded-xl bg-[#071325] border border-[#00e5ff]/30 text-[#7beaff] font-bold hover:bg-[#0a1830] transition flex items-center justify-center gap-2">⬣ NEXUS LAB <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#00e5ff] text-[#02070e] font-black">NEW</span></button>
           {user.role!=="viewer"&&<button onClick={createCase} className="mt-2 w-full py-3 rounded-xl bg-[#0a1830] border border-[#1a3560] text-[#eaf2ff] font-bold hover:border-[#00e5ff]/30 transition">＋ New Investigation</button>}

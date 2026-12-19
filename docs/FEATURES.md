@@ -58,6 +58,21 @@
   evidence mix, feedback verdicts, jobs, agent runs, pipeline queue, audit
   windows and roles as charts — counts only, no case content
 
+## Source adapters (Phase 5)
+- Unified adapter catalog with live availability
+  (`GET /api/v1/adapters/catalog`) — missing keys never break the run
+- Paid intelligence: Shodan (host/DNS), Censys (host search), HIBP (breach
+  metadata), DeHashed (breach search, credential values redacted)
+- SOCMINT presence sweep over GitHub/GitLab/Hacker News **public APIs**
+  with per-source rate-limit handling
+- Typosquat detector: deterministic lookalike generation + optional bounded
+  DNS resolution (defensive brand protection)
+- EXIF extraction from authorized image URLs (SSRF-preflighted, 8 MB cap,
+  geotags reported with a privacy note)
+- Consented Nmap scanning: env-gated (`NEXUS_NMAP_ENABLED`), explicit
+  `authorized=true`, public targets only, audited as `active_scan`
+- Every run audited; successful runs persist provenance-hashed evidence
+
 ## Reporting & export
 - Deterministic Markdown reports
 - Deterministic HTML reports

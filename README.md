@@ -107,6 +107,28 @@ Current source families include:
 
 Availability, rate limits, API keys, attribution requirements, and provider terms vary by source. NEXUS does not claim that every source is continuously available.
 
+### Source Adapters (Phase 5)
+
+A unified adapter catalog (`/adapters`) with eight adapters behind one
+consent- and audit-aware API:
+
+| Adapter | Category | Gate | Notes |
+|---|---|---|---|
+| Shodan | passive | `SHODAN_API_KEY` | Host info (IP) + DNS/domain data |
+| Censys | passive | `CENSYS_API_ID` + `CENSYS_SECRET` | Host search (Basic auth) |
+| Have I Been Pwned | passive | `HIBP_API_KEY` | Breach **metadata** only — never the leaked data |
+| DeHashed | passive | `DEHASHED_EMAIL` + `DEHASHED_API_KEY` | Breach search; passwords/hashes always redacted |
+| SOCMINT | passive | none | GitHub/GitLab/HN **public APIs**, rate limits honoured |
+| Typosquat | passive | none | Deterministic lookalikes + bounded DNS resolution |
+| EXIF | active | `authorized=true` | SSRF-preflighted image fetch, 8 MB cap, geotag privacy note |
+| Nmap | active | `NEXUS_NMAP_ENABLED` + `authorized=true` | Connect scan, top ports ≤1000, public targets only, audited |
+
+Paid adapters **degrade gracefully** when their keys are missing (HTTP 200
+with `status: "degraded"` naming the env var) — the platform never fails
+closed on an absent key. Every run is audited (`adapter.run` /
+`active_scan`), every outbound request passes the SSRF preflight, and
+successful runs persist provenance-hashed evidence into the case.
+
 ### 3D Investigation Interface
 
 - Interactive Three.js globe
@@ -767,6 +789,16 @@ NEXUS follows these principles:
 - [x] Case timeline view with provenance per event
 - [x] PDF and DOCX report exports (same bundle as MD/HTML/JSON)
 - [x] Usage dashboard (aggregate metrics, counts only)
+- [ ] Collaborative case notes and tasks
+- [ ] Scheduled report delivery
+
+### Source Adapters
+
+- [x] Shodan / Censys / HIBP / DeHashed adapters (env-gated, graceful degradation)
+- [x] SOCMINT public-API presence sweep (rate-limit aware)
+- [x] Typosquat detection (deterministic generation + DNS resolution)
+- [x] EXIF extraction (SSRF-preflighted, consent-gated)
+- [x] Consented Nmap scanning (env + consent + public-target gates)
 - [ ] Collaborative case notes and tasks
 - [ ] Scheduled report delivery
 

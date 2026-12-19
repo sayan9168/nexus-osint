@@ -43,6 +43,8 @@ def permission_for(path,method):
  if path.startswith("/api/v1/scoring") or path.startswith("/api/v1/identity") or path.startswith("/api/v1/entities/resolve"):return "case:read"
  # Phase 4: usage dashboard is aggregate counts only (case readers may view)
  if path.startswith("/api/v1/usage"):return "case:read"
+ # Phase 5: adapter runs are collection/scan actions; the catalog is read-only
+ if path.startswith("/api/v1/adapters"):return "scan:run" if method in {"POST","PUT","PATCH","DELETE"} else "case:read"
  return None
 @app.middleware("http")
 async def security_middleware(request:Request,call_next):

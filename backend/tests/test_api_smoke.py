@@ -80,6 +80,7 @@ PATH_VALUES = {
     "evidence_id": lambda: str(uuid.uuid4()),
     "run_id": lambda: str(uuid.uuid4()),
     "name": lambda: "brand_protection",
+    "adapter": lambda: "typosquat",
     "role": lambda: "admin",
     "ip": lambda: "8.8.8.8",
     "asn": lambda: "15169",
@@ -163,6 +164,11 @@ _override("POST", "/api/v1/graph/nodes", label="Domain", value="example.com", pr
 _override("POST", "/api/v1/graph/edges", source_id="n1", target_id="n2", edge_type="RESOLVES_TO", properties={})
 _override("POST", "/api/v1/graph/query", cypher="MATCH (n) RETURN n LIMIT 1", parameters={})
 _override("POST", "/api/v1/v3/search", q="test", limit=10)
+_override(
+    "POST", "/api/v1/adapters/{adapter}/run",
+    target="example.com", authorized=True, case_id="pending",
+    params={"resolve": False},
+)
 _override("POST", "/api/v1/v3/search/saved", name="saved-search", query={"q": "test"})
 _override("POST", "/api/v1/v3/pipelines/{case_id}", target="example.com")
 _override("POST", "/api/v1/v3/orgs", name="smoke-org")

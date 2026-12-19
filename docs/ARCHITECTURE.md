@@ -144,6 +144,33 @@ API surface: `POST /api/v1/entities/resolve`, `POST /api/v1/identity/correlate`,
    counts and histograms only, never case content. Rendered by
    `frontend/src/app/dashboard`.
 
+## Source adapters (Phase 5)
+
+1. **Registry** (`osint_core/adapters/`): eight `AdapterSpec`s — Shodan,
+   Censys, HIBP, DeHashed, SOCMINT, typosquat, EXIF, consented Nmap — each
+   declaring category (`passive`/`active`), supported entity types,
+   required env vars (non-empty or truthy switches), provider attribution
+   and terms. `GET /api/v1/adapters/catalog` reports availability without
+   making any network call.
+2. **HTTP egress** (`adapters/http.py::safe_get`): every outbound request —
+   fixed provider APIs included — passes the SSRF preflight (http/https
+   only, all resolved addresses public, redirects re-preflighted per hop,
+   streamed byte caps). Provider 401/429 responses map to structured
+   `degraded` results; adapters never retry in a loop.
+3. **Execution** (`POST /api/v1/adapters/{adapter}/run`, `scan:run`):
+   target-type validation per adapter → case lookup → consent gate for
+   active adapters → env check (graceful `degraded`, no evidence) →
+   `spec.run()` with `ValueError→400`, `SafeFetchError→400`, everything
+   else → bounded `error` envelope. Successful runs with `case_id` write
+   evidence through `store.add_evidence` (provenance hash, downstream
+   correlation) and every attempt is audited (`adapter.run` /
+   `active_scan` / `adapter.blocked`).
+4. **Active scanning** (Nmap): env switch `NEXUS_NMAP_ENABLED` (default
+   off) + `authorized=true` + public-target preflight, then a
+   no-shell subprocess (`-sT --top-ports ≤1000`, host-timeout, hard
+   timeout) whose XML output is parsed with `xml.etree`. The refusal of
+   non-public targets happens **before** any process is spawned.
+
 ## Persistence: SQLite (dev) / PostgreSQL (production)
 
 `osint_core/persistence.py` exposes a single `Database` API used by the whole domain

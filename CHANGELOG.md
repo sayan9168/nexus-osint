@@ -1,5 +1,77 @@
 # Changelog
 
+## 3.11.0 — Adapters & Integrations (Phase 5)
+
+### Adapter framework (`backend/osint_core/adapters/`)
+- **Eight new source adapters** behind one registry
+  (`AdapterSpec`: category, entity types, required env, attribution with
+  provider terms) and one API surface:
+  - **Shodan** (`SHODAN_API_KEY`) — host info for IPs, DNS/domain data.
+  - **Censys** (`CENSYS_API_ID` + `CENSYS_SECRET`) — host search (Basic auth).
+  - **Have I Been Pwned** (`HIBP_API_KEY`) — wraps the existing
+    breach-exposure module; breach metadata only, never the leaked data.
+  - **DeHashed** (`DEHASHED_EMAIL` + `DEHASHED_API_KEY`) — licensed breach
+    search for email/domain/username; **passwords and hashes are redacted
+    at the adapter boundary and never stored**.
+  - **SOCMINT (public APIs)** — handle sweep across GitHub, GitLab and
+    Hacker News public JSON APIs; 403/429 honoured per source, no scraping,
+    no private accounts, no biometrics.
+  - **Typosquat detector** — deterministic lookalike-domain generation
+    (TLD rotation, transposition, vowels, deletion, hyphenation; ≤40
+    candidates) with optional bounded DNS resolution (12 s budget,
+    resolution only — never connects to candidates).
+  - **EXIF extractor** — SSRF-preflighted image fetch (8 MB cap, magic-byte
+    sniffing) + local Pillow parse: camera, timestamps, embedded geotags
+    with an explicit privacy note.
+  - **Consented Nmap** — the platform's only active scan, triple-gated:
+    `NEXUS_NMAP_ENABLED` (default off) + explicit `authorized=true` +
+    public-target-only preflight; argument-list subprocess (never shell),
+    `-sT --top-ports ≤1000 --host-timeout`, stdlib XML parsing.
+- **SSRF preflight on every outbound request** (`adapters/http.py`):
+  scheme/host checks, all-resolved-addresses-must-be-public, redirects
+  re-preflighted per hop (max 3), streamed body caps, fixed provider hosts
+  included.
+
+### API & RBAC
+- `GET /api/v1/adapters/catalog` (`case:read`) — availability, missing env
+  vars, category, entity types, provider terms for all eight adapters.
+- `POST /api/v1/adapters/{adapter}/run` (`scan:run`, analyst+) — validates
+  target type per adapter (400), case existence (404), consent for active
+  adapters (400 without `authorized=true`), degrades gracefully with an
+  explicit `missing configuration: …` reason when keys are absent (HTTP
+  200, no evidence stored), SSRF refusals → 400.
+- Every run is audited: `adapter.run` (passive), `active_scan` (active),
+  `adapter.blocked` (SSRF refusals). Successful runs with `case_id` persist
+  normalized evidence through the regular store → provenance hashing and
+  correlation apply unchanged.
+- Registered in the platform source registry (`osint_core/sources.py`)
+  with provider + terms attribution.
+
+### Frontend
+- **New page `/adapters`** — availability cards (ready / no-key with env
+  names), run console with target input, consent checkbox for active
+  adapters, advanced params JSON, and a result panel (status, confidence,
+  attribution, evidence-stored badge, full JSON). Sidebar nav gains
+  **⚙ Adapters**.
+
+### Dependencies
+- `pillow==13.0.0` (EXIF parsing; already transitively present, now pinned
+  explicitly).
+
+### Tests
+- 33 new tests (`tests/test_adapters.py`): catalog/RBAC/validation,
+  graceful degradation for all four paid adapters, faked-provider happy
+  paths (no network), DeHashed credential redaction, HIBP wrapper,
+  SOCMINT partial/rate-limited sweeps and handle validation, typosquat
+  determinism + resolution flags, EXIF pure-parse + consent + SSRF block,
+  Nmap consent/env/binary gates, private-target refusal **before** any
+  subprocess, XML parser unit. Smoke suite now drives the run endpoint.
+  **225 passed, 80.87 % coverage** (gate 70 %).
+
+### Migrations
+- **No schema change** — evidence and audit tables already exist; no new
+  Alembic revision required.
+
 ## 3.10.0 — Visualization & Reporting (Phase 4)
 
 ### 2D graph view (4.1)

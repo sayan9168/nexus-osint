@@ -46,3 +46,24 @@ export async function downloadAuthed(path:string,filename:string):Promise<void>{
   a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
+
+// ── Phase 5: source adapters ────────────────────────────────────────────────
+export type AdapterInfo={
+  name:string;title:string;description:string;category:"passive"|"active";
+  entity_types:string[];source_id:string;provider:string;terms:string;
+  env_required:string[];status:"available"|"unavailable";missing_env:string[];
+};
+export type AdapterResult={
+  adapter:string;title:string;category:string;target:string;target_type:string;
+  observed_at:string;attribution:{source_id:string;provider:string;terms:string};
+  status:"ok"|"degraded"|"error";reason:string|null;data:Record<string,any>;
+  confidence:number;evidence_stored?:boolean;
+};
+export async function fetchAdapterCatalog():Promise<{adapters:AdapterInfo[]}>{
+  return request<{adapters:AdapterInfo[]}>("/adapters/catalog");
+}
+export async function runAdapter(adapter:string,body:{target:string;case_id?:string;authorized?:boolean;params?:Record<string,any>}):Promise<AdapterResult>{
+  return request<AdapterResult>(`/adapters/${encodeURIComponent(adapter)}/run`,{
+    method:"POST",body:JSON.stringify(body),
+  });
+}
