@@ -119,7 +119,8 @@ def test_export_formats_share_bundle(client, viewer_headers, case_id):
     resp = client.get(f"/api/v1/reports/{case_id}.json", headers=viewer_headers)
     assert resp.status_code == 200
     bundle = resp.json()
-    assert bundle["schema_version"] == "2.1"
+    assert bundle["schema_version"] == "2.2"
+    assert "tasks" in bundle  # Phase 6: task workflow travels with the bundle
     assert bundle["evidence_count"] == len(bundle["case"]["evidence"])
     # the JSON report is the single source of truth for exported facts
     assert bundle["entities"] == bundle["entities"]

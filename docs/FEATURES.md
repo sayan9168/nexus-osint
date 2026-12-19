@@ -73,6 +73,18 @@
   `authorized=true`, public targets only, audited as `active_scan`
 - Every run audited; successful runs persist provenance-hashed evidence
 
+## Case collaboration (Phase 6)
+- Case tasks with status workflow (open → in progress → done), priority,
+  optional assignee (existing users only) and full audit trail
+  (`/api/v1/tasks`)
+- Note authorship — every note attributed to the acting user
+- Case activity feed aggregating lifecycle, notes and task events
+  (`GET /api/v1/cases/{id}/activity`)
+- Portable bundle export/import v2.2 — tasks and note authors round-trip
+  (legacy 2.0 bundles still import)
+- Report bundle carries tasks: JSON, PDF and DOCX show the task table and
+  authored collaboration notes
+
 ## Reporting & export
 - Deterministic Markdown reports
 - Deterministic HTML reports

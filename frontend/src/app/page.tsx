@@ -4,7 +4,7 @@ import {useRouter} from "next/navigation";
 const API=process.env.NEXT_PUBLIC_API_URL||"http://localhost:8000/api/v1";
 type Case={id:string,name:string,description:string,status:string,workflow:string,authorized:boolean,tags:string[],targets:string[],evidence:any[],notes:any[]};
 async function api(path:string,token:string,options:RequestInit={}){const r=await fetch(API+path,{...options,headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`,...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||`HTTP ${r.status}`);return d}
-const TABS=[{id:"overview",label:"Overview",icon:"◈"},{id:"evidence",label:"Evidence",icon:"⬢"},{id:"lab",label:"NEXUS LAB",icon:"⬣",badge:"NEW"},{id:"omni",label:"OMNI",icon:"⬔",badge:"45+"},{id:"entities",label:"Entities",icon:"⬡"},{id:"jobs",label:"Jobs",icon:"⚡"},{id:"graph",label:"Graph",icon:"◎"},{id:"timeline",label:"Timeline",icon:"◷"},{id:"score",label:"Score",icon:"◆"},{id:"reports",label:"Reports",icon:"▭"},{id:"audit",label:"Audit",icon:"⬔"},{id:"intel",label:"Intel",icon:"⬢"},{id:"workflow",label:"Workflow",icon:"✦"}] as const;
+const TABS=[{id:"overview",label:"Overview",icon:"◈"},{id:"evidence",label:"Evidence",icon:"⬢"},{id:"lab",label:"NEXUS LAB",icon:"⬣",badge:"NEW"},{id:"omni",label:"OMNI",icon:"⬔",badge:"45+"},{id:"entities",label:"Entities",icon:"⬡"},{id:"jobs",label:"Jobs",icon:"⚡"},{id:"graph",label:"Graph",icon:"◎"},{id:"timeline",label:"Timeline",icon:"◷"},{id:"score",label:"Score",icon:"◆"},{id:"tasks",label:"Tasks",icon:"☑"},{id:"reports",label:"Reports",icon:"▭"},{id:"audit",label:"Audit",icon:"⬔"},{id:"intel",label:"Intel",icon:"⬢"},{id:"workflow",label:"Workflow",icon:"✦"}] as const;
 const LABS=[{id:"prism",label:"Prism Vault",icon:"◆",desc:"Holographic evidence"},{id:"neural",label:"Neural Mesh",icon:"⟁",desc:"Inferred correlations"},{id:"shadow",label:"Shadow 360",icon:"⬢",desc:"6-axis profile"},{id:"prophet",label:"Prophet",icon:"◈",desc:"Causality + forecast"},{id:"quantum",label:"Quantum",icon:"⌖",desc:"NL → graph"}] as const;
 
 export default function Home(){
@@ -13,6 +13,7 @@ export default function Home(){
  const [cases,setCases]=useState<Case[]>([]);const [selected,setSelected]=useState<Case|null>(null);
  const [target,setTarget]=useState("");const [tab,setTab]=useState("overview");
  const [jobs,setJobs]=useState<any[]>([]);const [intel,setIntel]=useState<any>(null);const [audit,setAudit]=useState<any[]>([]);const [entities,setEntities]=useState<any[]>([]);const [meta,setMeta]=useState<any>(null);const [tags,setTags]=useState("");const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [q,setQ]=useState("");const [sideOpen,setSideOpen]=useState(false);
+ const [tasks,setTasks]=useState<any[]>([]);const [taskCounts,setTaskCounts]=useState<any>({});const [newTask,setNewTask]=useState("");const [taskAssignee,setTaskAssignee]=useState("");
  // LAB states
  const [labTab,setLabTab]=useState("prism");
  const [prism,setPrism]=useState<any>(null); const [neural,setNeural]=useState<any>(null); const [neuralThr,setNeuralThr]=useState(0.52);
@@ -38,6 +39,7 @@ export default function Home(){
      return;
    }
    if(!selected) return;
+   if(t==="tasks"){const d=await api(`/tasks/?case_id=${selected.id}`,token);setTasks(d.tasks||[]);setTaskCounts(d.counts||{});}
    if(t==="audit")setAudit((await api("/platform/audit",token)).events);if(t==="jobs")await pollJobs();if(t==="intel"&&target)setIntel(await api("/intelligence/dns-rdap",token,{method:"POST",body:JSON.stringify({domain:target.replace(/^https?:\/\//,"").split("/")[0]})}));if(t==="entities")setEntities((await api(`/intelligence/entities/${selected.id}`,token)).entities||[]);if(t==="workflow")setMeta(await api(`/workflow/${selected.id}/meta`,token));if(t==="lab"){ // preload prism
    try{ setPrism(await api(`/v3/lab/prism/${selected.id}`,token)); }catch{}
    try{ if(!entities.length) setEntities((await api(`/intelligence/entities/${selected.id}`,token)).entities||[]); }catch{}
@@ -57,6 +59,9 @@ export default function Home(){
  async function queryOmni(){if(!omniTarget.trim())return; setOmniBusy(true); try{ const r=await api(`/v3/omni/query`,token,{method:"POST",body:JSON.stringify({target:omniTarget.trim(), target_type:omniType})}); setOmniRes(r);}catch(e:any){setError(e.message)}finally{setOmniBusy(false)}}
  async function fetchOmniCatalog(){try{setOmniCat(await api(`/v3/omni/catalog`,token))}catch(e:any){setError(e.message)}}
 
+ async function addTask(){if(!selected||!newTask.trim())return;try{await api("/tasks/",token,{method:"POST",body:JSON.stringify({case_id:selected.id,title:newTask.trim(),assignee:taskAssignee.trim()||null})});setNewTask("");setTaskAssignee("");const d=await api(`/tasks/?case_id=${selected.id}`,token);setTasks(d.tasks);setTaskCounts(d.counts)}catch(e:any){setError(e.message)}}
+ async function cycleTask(t:any){const next=t.status==="open"?"in_progress":t.status==="in_progress"?"done":"open";try{await api(`/tasks/${t.id}`,token,{method:"PATCH",body:JSON.stringify({status:next})});const d=await api(`/tasks/?case_id=${selected!.id}`,token);setTasks(d.tasks);setTaskCounts(d.counts)}catch(e:any){setError(e.message)}}
+ async function removeTask(t:any){try{await api(`/tasks/${t.id}`,token,{method:"DELETE"});const d=await api(`/tasks/?case_id=${selected!.id}`,token);setTasks(d.tasks);setTaskCounts(d.counts)}catch(e:any){setError(e.message)}}
  const filteredCases=cases.filter(c=>!q|| c.name.toLowerCase().includes(q.toLowerCase()) || c.id.toLowerCase().includes(q.toLowerCase()));
  const evidenceQ=(selected?.evidence||[]).filter(e=> !q || JSON.stringify(e).toLowerCase().includes(q.toLowerCase()));
 
@@ -613,6 +618,41 @@ export default function Home(){
                 <h3 className="text-[18px] font-bold">Explainable confidence — no black box</h3>
                 <p className="mt-2 text-sm leading-6 text-[#8ea6c0]">Score is the mean of evidence confidence values. For deeper reasoning, open <b>Shadow 360</b> for per-entity risk.</p>
                 <button onClick={()=>{setTab("lab"); setLabTab("shadow")}} className="mt-3 px-3 py-2 rounded-xl bg-[#0a1830] border border-[#1a3560] text-sm">Open Shadow 360 →</button>
+              </div>
+            </div>
+          )}
+
+          {tab==="tasks"&&(
+            <div className="rounded-2xl bg-[#0c1a2e] border border-[#142a4a] p-4">
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold">Case tasks</h3>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[#8ea6c0]">
+                  {taskCounts.open||0} open · {taskCounts.in_progress||0} active · {taskCounts.done||0} done
+                </span>
+              </div>
+              <p className="text-sm text-[#8ea6c0]">Collaborative work tracking — every change is audited on the case activity feed.</p>
+              <div className="mt-3 flex gap-2">
+                <input value={newTask} onChange={e=>setNewTask(e.target.value)} onKeyDown={e=>e.key==="Enter"&&addTask()} placeholder="New task title…" className="flex-1 px-3 py-2.5 rounded-xl bg-[#071325] border border-[#1a3560] text-sm placeholder:text-[#5b7590] outline-none focus:border-[#00e5ff]/30"/>
+                <input value={taskAssignee} onChange={e=>setTaskAssignee(e.target.value)} placeholder="assignee (optional)" className="w-44 px-3 py-2.5 rounded-xl bg-[#071325] border border-[#1a3560] text-sm placeholder:text-[#5b7590] outline-none focus:border-[#00e5ff]/30"/>
+                <button onClick={addTask} disabled={!newTask.trim()} className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#00e5ff] to-[#7b2cff] text-[#02070e] font-extrabold text-sm disabled:opacity-40">＋ Add</button>
+              </div>
+              <div className="mt-3 grid gap-2">
+                {tasks.length===0&&<div className="text-sm text-[#5b7590] font-mono">No tasks yet.</div>}
+                {tasks.map(t=>(
+                  <div key={t.id} className="flex items-center gap-3 p-3 rounded-xl bg-[#071325] border border-[#142a4a] hover:border-[#00e5ff]/20 transition">
+                    <button onClick={()=>cycleTask(t)} title="Click to advance status" className={`shrink-0 w-8 h-8 rounded-lg border grid place-items-center text-xs font-bold ${t.status==="done"?"bg-[#00ff9d]/15 border-[#00ff9d]/40 text-[#00ff9d]":t.status==="in_progress"?"bg-[#ffcf70]/15 border-[#ffcf70]/40 text-[#ffcf70]":"bg-white/5 border-white/10 text-[#5b7590]"}`}>
+                      {t.status==="done"?"✓":t.status==="in_progress"?"▶":"○"}
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <div className={`text-sm font-bold truncate ${t.status==="done"?"line-through text-[#5b7590]":""}`}>{t.title}</div>
+                      <div className="text-[10px] font-mono text-[#5b7590]">
+                        {t.status} · {t.priority} · by {t.created_by}{t.assignee?` → ${t.assignee}`:" · unassigned"}
+                      </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${t.priority==="high"?"bg-[#ff2e6b]/15 text-[#ff9eb5]":t.priority==="low"?"bg-white/5 text-[#5b7590]":"bg-[#ffcf70]/15 text-[#ffcf70]"}`}>{t.priority}</span>
+                    <button onClick={()=>removeTask(t)} className="px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[#8ea6c0] text-xs hover:text-[#ff9eb5] transition">✕</button>
+                  </div>
+                ))}
               </div>
             </div>
           )}

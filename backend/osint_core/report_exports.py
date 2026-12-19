@@ -121,6 +121,39 @@ def render_pdf(bundle: dict) -> bytes:
     else:
         story.append(Paragraph("No evidence recorded.", body))
 
+    tasks = bundle.get("tasks") or []
+    if tasks:
+        story.append(Paragraph("Tasks (collaboration workflow)", heading))
+        task_data = [["Title", "Status", "Priority", "Assignee", "Created by"]] + [
+            [_xml(t.get("title", "")), _ascii(t.get("status", "")),
+             _ascii(t.get("priority", "")), _ascii(t.get("assignee") or "—"),
+             _ascii(t.get("created_by", ""))]
+            for t in tasks[:100]]
+        table = Table(task_data, colWidths=[62 * mm, 22 * mm, 20 * mm, 32 * mm, 32 * mm], repeatRows=1)
+        table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#142a4a")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTSIZE", (0, 0), (-1, -1), 7),
+            ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#8ea6c0")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f2f6fb")]),
+        ]))
+        story.append(table)
+        if len(tasks) > 100:
+            story.append(Paragraph(f"… {len(tasks) - 100} more task(s) omitted.", small))
+
+    notes = ((bundle.get("case") or {}).get("notes")) or []
+    if notes:
+        story.append(Paragraph("Collaboration notes", heading))
+        for note in notes[:50]:
+            author = note.get("author") or "unknown"
+            stamp = str(note.get("created_at", ""))[:19]
+            story.append(Paragraph(
+                f"<b>{_xml(author)}</b> · {_xml(stamp)} — {_xml(note.get('body', ''))}",
+                body,
+            ))
+        if len(notes) > 50:
+            story.append(Paragraph(f"… {len(notes) - 50} more note(s) omitted.", small))
+
     story.append(Spacer(1, 8))
     story.append(Paragraph(
         f"<i>{_ascii(DISCLAIMER)}</i> &nbsp; Generated: {_ascii(bundle.get('generated_at') or '')}",
@@ -198,7 +231,35 @@ def render_docx(bundle: dict) -> bytes:
     if not shown:
         document.add_paragraph("No evidence recorded.")
 
+    tasks = bundle.get("tasks") or []
+    if tasks:
+        document.add_heading("Tasks (collaboration workflow)", level=1)
+        task_table = document.add_table(rows=1, cols=5)
+        task_table.style = "Table Grid"
+        for cell, text in zip(task_table.rows[0].cells,
+                              ("Title", "Status", "Priority", "Assignee", "Created by")):
+            run = cell.paragraphs[0].add_run(text)
+            run.bold = True
+            run.font.color.rgb = RGBColor(0x14, 0x2A, 0x4A)
+        for t in tasks[:100]:
+            cells = task_table.add_row().cells
+            cells[0].text = str(t.get("title", ""))
+            cells[1].text = str(t.get("status", ""))
+            cells[2].text = str(t.get("priority", ""))
+            cells[3].text = str(t.get("assignee") or "—")
+            cells[4].text = str(t.get("created_by", ""))
+
+    notes = ((bundle.get("case") or {}).get("notes")) or []
     document.add_heading("Notes", level=1)
+    for note in notes[:50]:
+        author = note.get("author") or "unknown"
+        stamp = str(note.get("created_at", ""))[:19]
+        paragraph = document.add_paragraph()
+        run = paragraph.add_run(f"{author} · {stamp} — ")
+        run.bold = True
+        paragraph.add_run(str(note.get("body", "")))
+    if not notes:
+        document.add_paragraph("No notes recorded.")
     document.add_paragraph(DISCLAIMER)
     document.add_paragraph(
         f"Generated: {bundle.get('generated_at') or ''} · schema {bundle.get('schema_version', '')}"

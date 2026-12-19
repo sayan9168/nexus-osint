@@ -129,6 +129,19 @@ closed on an absent key. Every run is audited (`adapter.run` /
 `active_scan`), every outbound request passes the SSRF preflight, and
 successful runs persist provenance-hashed evidence into the case.
 
+### Case Collaboration (Phase 6)
+
+- **Case tasks** — status workflow (open → in progress → done), priority,
+  optional assignee (existing users only), one-click status cycling in the
+  Tasks tab; every change is audit-trailed on the case.
+- **Note authorship** — every collaboration note is attributed to the
+  acting user (from the verified session, never client text).
+- **Activity feed** — `GET /api/v1/cases/{id}/activity` returns the
+  case-scoped audit trail: lifecycle, notes and task events in one query.
+- **Portable bundle v2.2** — export/import round-trips tasks and note
+  authors; legacy 2.0 bundles still import; the JSON/PDF/DOCX report
+  bundle carries the same task table and authored notes.
+
 ### 3D Investigation Interface
 
 - Interactive Three.js globe
@@ -799,7 +812,14 @@ NEXUS follows these principles:
 - [x] Typosquat detection (deterministic generation + DNS resolution)
 - [x] EXIF extraction (SSRF-preflighted, consent-gated)
 - [x] Consented Nmap scanning (env + consent + public-target gates)
-- [ ] Collaborative case notes and tasks
+
+### Case Collaboration
+
+- [x] Case tasks (status workflow, priorities, assignees, audit trail)
+- [x] Note authorship (session-attributed)
+- [x] Case activity feed (audit trail scoped to the case)
+- [x] Bundle export/import v2.2 (tasks + note authors round-trip)
+- [ ] Real-time collaborative editing
 - [ ] Scheduled report delivery
 
 ### Spatial Platform

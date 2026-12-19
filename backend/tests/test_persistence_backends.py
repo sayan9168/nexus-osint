@@ -95,7 +95,13 @@ class _FakeCursor:
         upper = sql.lstrip().upper()
         if upper.startswith("SELECT") and "INFORMATION_SCHEMA.COLUMNS" in upper:
             self.description = [type("Col", (), {"name": "column_name"})()]
-            self._rows = [{"column_name": c} for c in ("tags_json", "workflow", "authorized")]
+            table = (params or ("",))[0]
+            if table == "notes":
+                # Phase 6: the notes table carries the author column
+                self._rows = [{"column_name": c}
+                              for c in ("id", "case_id", "body", "created_at", "author")]
+            else:
+                self._rows = [{"column_name": c} for c in ("tags_json", "workflow", "authorized")]
         elif upper.startswith("SELECT"):
             self.description = [type("Col", (), {"name": "id"})()]
             self._rows = [{"id": "row-1"}]
@@ -182,8 +188,9 @@ def test_postgres_backend_adds_missing_columns():
     Database(backend="postgresql", dsn="postgresql://x",
              connect_factory=lambda dsn: legacy)
     alters = [sql for sql, _ in legacy.executed if sql.startswith("ALTER TABLE")]
-    assert len(alters) == 3  # tags_json, workflow, authorized
+    assert len(alters) == 4  # tags_json, workflow, authorized, notes.author
     assert all("ADD COLUMN" in a for a in alters)
+    assert any("notes ADD COLUMN author" in a for a in alters)
 
 
 def test_portable_upserts_used_by_case_store(tmp_path):

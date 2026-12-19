@@ -137,6 +137,33 @@ primitives, background jobs, graph analysis, and deterministic reporting.
   only, never connects to the candidates, and is bounded (40 candidates,
   12 s resolution budget).
 
+## Case collaboration controls (Phase 6)
+
+- **Role separation on collaboration** — task reads require `case:read`
+  (viewer+), task creation/edits/deletes and note posting require
+  `case:write` (analyst+); unauthenticated requests never reach handlers
+  (401) and viewers get 403 on mutations. Task status/priority values are
+  closed enums (422 on anything else).
+- **No invented collaborators** — an assignee must match an existing
+  username (400 otherwise); assignment/unassignment is an explicit,
+  audited field change. Note authorship always comes from the verified
+  session token, never from client-supplied text.
+- **Full auditability** — `task.create` / `task.update` / `task.delete` /
+  `case.note.add` are recorded with the case id as the audit resource and
+  hash-chained like every other event; the activity endpoint exposes only
+  `WHERE resource = case_id` (no cross-case leakage through the feed).
+- **Export stays scoped** — bundle export requires `case:read` on an
+  existing case (404 otherwise) and contains only that case's data;
+  import requires `case:write`, validates schema versions (2.0–2.2) and
+  re-creates tasks/notes through the same validated store paths — an
+  imported bundle cannot smuggle arbitrary statuses, priorities or
+  usernames: statuses/priorities are whitelisted and assignees are
+  re-validated against the users table at import time (dropped to
+  unassigned when unknown), exactly as on every subsequent edit.
+- **Report parity** — PDF/DOCX render the bundle's tasks and notes with
+  the same bounds as other tables (100 tasks / 50 notes + overflow note)
+  and escape all interpolated text; no active content is emitted.
+
 ## Safe extension rules
 
 Plugins should collect only public or explicitly authorized data, respect provider

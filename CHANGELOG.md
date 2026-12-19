@@ -1,5 +1,53 @@
 # Changelog
 
+## 3.12.0 — Case Collaboration, Tasks & Export (Phase 6)
+
+### Case tasks (6.1)
+- New `case_tasks` table (migration **`0003_case_collaboration`** +
+  idempotent schema-bootstrap guards): title, description, status
+  (`open → in_progress → done` with `completed_at`), priority
+  (low/medium/high), optional assignee, `created_by`, timestamps.
+- API (`/api/v1/tasks`, RBAC `case:read` / `case:write`):
+  `GET /?case_id=` (list + status counts), `POST /` (create, audited),
+  `PATCH /{task_id}` (bounded field updates; done sets `completed_at`,
+  reopening clears it), `DELETE /{task_id}`. **Assignees must be existing
+  usernames** (400 otherwise) — the platform never invents collaborators.
+  Every mutation is audited with the **case id as the resource**.
+
+### Collaboration (6.2)
+- **Note authorship**: `CaseNote.author` (new `notes.author` column,
+  default `''` for legacy rows) — notes posted through the API carry the
+  acting username, imported notes are attributed to the importer, and the
+  legacy `add_note()` signature stays backward compatible.
+- **Case activity feed**: `GET /api/v1/cases/{case_id}/activity`
+  (`case:read`) — the case-scoped audit trail in one portable SQL query
+  (`WHERE resource = case_id`): creates, notes, tasks, closures.
+
+### Export / import (6.3)
+- Bundle export `GET /api/v1/cases/{case_id}/bundle.json` → **schema
+  2.2**: adds `tasks`; notes carry authors (inside `case`).
+- Import `POST /api/v1/cases/import` accepts **2.0 / 2.1 / 2.2** and
+  restores tasks (status/priority preserved; created_by falls back to the
+  importer); notes are attributed to the importing user.
+- The report bundle (`_bundle()`, used by `.json`/`.pdf`/`.docx`) bumps to
+  **2.2** with `tasks`; PDF and DOCX gain a **Tasks table** and an
+  authored **Collaboration notes** section (bounded, escaped).
+
+### Frontend
+- New **Tasks tab** on the case workspace: status counts, add form
+  (title + optional assignee), one-click status cycling
+  (open → in progress → done), priority chips, delete. Reports tab
+  downloads now include tasks automatically via the JSON/PDF/DOCX bundle.
+
+### Tests & migrations
+- 11 new tests (`tests/test_case_collab.py`): task CRUD + status
+  transitions, RBAC (401/403), validation (404/400/422), assignee
+  rules, note authorship, activity aggregation, bundle export contents,
+  import round-trip (2.2 + legacy 2.0), renderer task/note output,
+  alembic 0003 compiles. **236 passed, 81.4 % coverage** (gate 70 %).
+- Migration: `backend/alembic/versions/0003_case_collaboration.py`
+  (additive, inspector-guarded column add, idempotent statements).
+
 ## 3.11.0 — Adapters & Integrations (Phase 5)
 
 ### Adapter framework (`backend/osint_core/adapters/`)

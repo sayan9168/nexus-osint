@@ -171,6 +171,27 @@ API surface: `POST /api/v1/entities/resolve`, `POST /api/v1/identity/correlate`,
    timeout) whose XML output is parsed with `xml.etree`. The refusal of
    non-public targets happens **before** any process is spawned.
 
+## Case collaboration (Phase 6)
+
+1. **Tasks** (`osint_core/tasks.py` + `api/routes/tasks.py`): the
+   `case_tasks` table carries the status workflow (with `completed_at`
+   maintained on done/reopen), priority and an optional assignee that must
+   resolve to an existing username. Reads need `case:read`, mutations need
+   `case:write`; every mutation is audited with the **case id** as the
+   resource so the activity feed stays one indexed query.
+2. **Note authorship**: `notes.author` (new column, `''` default for
+   legacy rows) is set from the authenticated actor on API posts and from
+   the importer on bundle imports; `Case.add_note` keeps a backward
+   compatible default.
+3. **Activity feed** (`GET /api/v1/cases/{id}/activity`): audit rows where
+   `resource = case_id`, newest first, bounded at 100 — case lifecycle,
+   notes and task changes in a single portable SELECT.
+4. **Bundle v2.2**: `case_io` export adds `tasks` and note authors;
+   import accepts 2.0–2.2 and restores tasks through the same store. The
+   report bundle (JSON/PDF/DOCX) carries the same `tasks` key, so all
+   report formats stay fact-identical. Migration:
+   `alembic/versions/0003_case_collaboration.py` (additive, guarded).
+
 ## Persistence: SQLite (dev) / PostgreSQL (production)
 
 `osint_core/persistence.py` exposes a single `Database` API used by the whole domain

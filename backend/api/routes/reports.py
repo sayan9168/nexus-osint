@@ -34,8 +34,11 @@ def _bundle(case_id: str) -> dict:
         raise HTTPException(status_code=404, detail="Case not found")
     entities = [dict(r) for r in db.execute("SELECT * FROM entities WHERE case_id=? ORDER BY first_seen", (case_id,))]
     relationships = [dict(r) for r in db.execute("SELECT * FROM relationships WHERE case_id=? ORDER BY created_at", (case_id,))]
+    from osint_core.tasks import list_tasks
+    tasks = [t.model_dump(mode="json") for t in list_tasks(case_id)]
     return {
-        "schema_version": "2.1",
+        "schema_version": "2.2",
+        "tasks": tasks,
         "case": case.model_dump(mode="json"),
         "entities": entities,
         "relationships": relationships,

@@ -24,7 +24,7 @@ DEFAULT_PG_DSN = "postgresql://nexus:nexus@localhost:5432/nexus"
 SCHEMA_SCRIPT = """
 CREATE TABLE IF NOT EXISTS cases(id TEXT PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,tags_json TEXT NOT NULL DEFAULT '[]',workflow TEXT NOT NULL DEFAULT 'triage',authorized INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS targets(case_id TEXT NOT NULL,target TEXT NOT NULL,PRIMARY KEY(case_id,target),FOREIGN KEY(case_id) REFERENCES cases(id) ON DELETE CASCADE);
-CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,case_id TEXT NOT NULL,body TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(case_id) REFERENCES cases(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,case_id TEXT NOT NULL,body TEXT NOT NULL,created_at TEXT NOT NULL,author TEXT NOT NULL DEFAULT '',FOREIGN KEY(case_id) REFERENCES cases(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS evidence(id TEXT PRIMARY KEY,case_id TEXT NOT NULL,source TEXT NOT NULL,target TEXT NOT NULL,observed_at TEXT NOT NULL,data_json TEXT NOT NULL,confidence REAL NOT NULL,notes TEXT,provenance_hash TEXT NOT NULL,FOREIGN KEY(case_id) REFERENCES cases(id) ON DELETE CASCADE);
 CREATE INDEX IF NOT EXISTS idx_evidence_case ON evidence(case_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_evidence_provenance ON evidence(case_id,provenance_hash);
@@ -49,6 +49,9 @@ CREATE INDEX IF NOT EXISTS idx_agent_events_run ON agent_events(run_id);
 CREATE TABLE IF NOT EXISTS pipeline_queue(id TEXT PRIMARY KEY,run_id TEXT NOT NULL,entity_type TEXT NOT NULL,target TEXT NOT NULL,adapter TEXT NOT NULL,depth INTEGER NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,error TEXT,FOREIGN KEY(run_id) REFERENCES agent_runs(id) ON DELETE CASCADE);
 CREATE INDEX IF NOT EXISTS idx_pipeline_queue_status ON pipeline_queue(status);
 CREATE TABLE IF NOT EXISTS evidence_feedback(id TEXT PRIMARY KEY,evidence_id TEXT NOT NULL,case_id TEXT NOT NULL,verdict TEXT NOT NULL,note TEXT,actor TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(evidence_id) REFERENCES evidence(id) ON DELETE CASCADE,FOREIGN KEY(case_id) REFERENCES cases(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS case_tasks(id TEXT PRIMARY KEY,case_id TEXT NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'open',assignee TEXT,priority TEXT NOT NULL DEFAULT 'medium',created_by TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,completed_at TEXT,FOREIGN KEY(case_id) REFERENCES cases(id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS idx_case_tasks_case ON case_tasks(case_id);
+CREATE INDEX IF NOT EXISTS idx_case_tasks_status ON case_tasks(status);
 CREATE INDEX IF NOT EXISTS idx_feedback_evidence ON evidence_feedback(evidence_id);
 """
 
@@ -122,6 +125,9 @@ class Database:
                 db.execute("ALTER TABLE cases ADD COLUMN workflow TEXT NOT NULL DEFAULT 'triage'")
             if "authorized" not in cols:
                 db.execute("ALTER TABLE cases ADD COLUMN authorized INTEGER NOT NULL DEFAULT 0")
+            note_cols = {r[1] for r in db.execute("PRAGMA table_info(notes)").fetchall()}
+            if "author" not in note_cols:
+                db.execute("ALTER TABLE notes ADD COLUMN author TEXT NOT NULL DEFAULT ''")
 
     # ── PostgreSQL ────────────────────────────────────────────────────────
     def _connect_postgres(self):
@@ -153,6 +159,10 @@ class Database:
             self._pg_execute("ALTER TABLE cases ADD COLUMN workflow TEXT NOT NULL DEFAULT 'triage'")
         if "authorized" not in cols:
             self._pg_execute("ALTER TABLE cases ADD COLUMN authorized INTEGER NOT NULL DEFAULT 0")
+        note_cols = {c["column_name"] for c in self._pg_execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_name=?", ("notes",))}
+        if "author" not in note_cols:
+            self._pg_execute("ALTER TABLE notes ADD COLUMN author TEXT NOT NULL DEFAULT ''")
 
     # ── Shared API ────────────────────────────────────────────────────────
     def execute(self, sql: str, params: tuple[Any, ...] = ()):

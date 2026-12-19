@@ -7,7 +7,7 @@ from pydantic import BaseModel,Field
 from .models import Evidence
 from .persistence import db,json_dumps
 class CaseNote(BaseModel):
- id:str=Field(default_factory=lambda:str(uuid4()));body:str;created_at:datetime=Field(default_factory=lambda:datetime.now(timezone.utc))
+ id:str=Field(default_factory=lambda:str(uuid4()));body:str;author:str="";created_at:datetime=Field(default_factory=lambda:datetime.now(timezone.utc))
 class Case(BaseModel):
  id:str=Field(default_factory=lambda:str(uuid4()));name:str;description:str="";status:str="open";workflow:str="triage";authorized:bool=False;tags:list[str]=Field(default_factory=list);targets:list[str]=Field(default_factory=list);notes:list[CaseNote]=Field(default_factory=list);evidence:list[Evidence]=Field(default_factory=list);created_at:datetime=Field(default_factory=lambda:datetime.now(timezone.utc))
 class CaseStore:
@@ -15,7 +15,7 @@ class CaseStore:
   case=Case(name=name,description=description,authorized=authorized);db.insert("INSERT INTO cases(id,name,description,status,created_at,tags_json,workflow,authorized) VALUES(?,?,?,?,?,?,?,?)",(case.id,case.name,case.description,case.status,case.created_at.isoformat(),"[]",case.workflow,int(case.authorized)));return case
  def _hydrate(self,row)->Case:
   targets=[r[0] for r in db.execute("SELECT target FROM targets WHERE case_id=? ORDER BY target",(row["id"],))]
-  notes=[CaseNote(id=r["id"],body=r["body"],created_at=datetime.fromisoformat(r["created_at"])) for r in db.execute("SELECT id,body,created_at FROM notes WHERE case_id=? ORDER BY created_at",(row["id"],))]
+  notes=[CaseNote(id=r["id"],body=r["body"],author=r["author"] if "author" in r.keys() else "",created_at=datetime.fromisoformat(r["created_at"])) for r in db.execute("SELECT id,body,author,created_at FROM notes WHERE case_id=? ORDER BY created_at",(row["id"],))]
   evidence=[]
   for r in db.execute("SELECT * FROM evidence WHERE case_id=? ORDER BY observed_at",(row["id"],)):
    evidence.append(Evidence(id=r["id"],source=r["source"],target=r["target"],observed_at=datetime.fromisoformat(r["observed_at"]),data=json.loads(r["data_json"]),confidence=r["confidence"],notes=r["notes"],provenance_hash=r["provenance_hash"]))
@@ -29,9 +29,9 @@ class CaseStore:
  def add_target(self,case_id:str,target:str)->Case|None:
   if not self.get(case_id):return None
   db.insert("INSERT INTO targets(case_id,target) VALUES(?,?) ON CONFLICT DO NOTHING",(case_id,target));return self.get(case_id)
- def add_note(self,case_id:str,body:str)->Case|None:
+ def add_note(self,case_id:str,body:str,author:str="")->Case|None:
   if not self.get(case_id):return None
-  note=CaseNote(body=body);db.insert("INSERT INTO notes VALUES(?,?,?,?)",(note.id,case_id,note.body,note.created_at.isoformat()));return self.get(case_id)
+  note=CaseNote(body=body,author=author);db.insert("INSERT INTO notes(id,case_id,body,created_at,author) VALUES(?,?,?,?,?)",(note.id,case_id,note.body,note.created_at.isoformat(),note.author));return self.get(case_id)
  def add_evidence(self,case_id:str,evidence:Evidence)->Case|None:
   if not self.get(case_id):return None
   payload=json_dumps(evidence.data);provenance=hashlib.sha256((evidence.source+"|"+evidence.target+"|"+evidence.observed_at.isoformat()+"|"+payload).encode()).hexdigest();evidence.provenance_hash=provenance
