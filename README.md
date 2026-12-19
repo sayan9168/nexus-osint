@@ -129,7 +129,43 @@ closed on an absent key. Every run is audited (`adapter.run` /
 `active_scan`), every outbound request passes the SSRF preflight, and
 successful runs persist provenance-hashed evidence into the case.
 
-### Case Collaboration (Phase 6)
+### AI-Assisted Analysis (Phase 7)
+
+Two read-only endpoints help analysts work a case faster — **no LLM
+required**:
+
+```bash
+# Case summary (headline / findings / risks / next steps)
+curl -X POST http://localhost:8000/api/v1/ai/summarize \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"case_id": "<uuid>", "focus": "DNS exposure"}'
+
+# Natural-language question over case data
+curl -X POST http://localhost:8000/api/v1/ai/query \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"question": "how much evidence do we have", "case_id": "<uuid>"}'
+```
+
+| Env var | Default | Purpose |
+|---------|---------|---------|
+| `LLM_ENABLED` | `false` | Opt in to LLM-assisted interpretation/summaries |
+| `LLM_BASE_URL` | `http://localhost:11434/v1` | OpenAI-compatible endpoint (Ollama, vLLM, …) |
+| `LLM_API_KEY` | *(empty)* | Optional bearer token for the endpoint |
+| `LLM_MODEL` | `qwen2.5:72b` | Model name sent to the endpoint |
+
+Behaviour:
+
+* **Default (no LLM)**: deterministic keyword interpreter + rule-based
+  summary — same endpoints, `mode: "deterministic"`.
+* **With `LLM_ENABLED=true`**: the LLM may map questions to a *whitelisted*
+  intent and draft summaries; both are validated, labelled
+  `ai_assisted: true`, and any LLM failure falls back to the deterministic
+  path with `degraded_reason` (never a hard error).
+* Every answer carries `ai_assisted`, `mode`, `model` and a disclaimer, and
+  both calls are audited — see `docs/SECURITY_BOUNDARIES.md` for the
+  prompt-injection and trust model.
+
+## Case Collaboration (Phase 6)
 
 - **Case tasks** — status workflow (open → in progress → done), priority,
   optional assignee (existing users only), one-click status cycling in the

@@ -192,6 +192,34 @@ API surface: `POST /api/v1/entities/resolve`, `POST /api/v1/identity/correlate`,
    report formats stay fact-identical. Migration:
    `alembic/versions/0003_case_collaboration.py` (additive, guarded).
 
+## AI-assisted analysis (Phase 7)
+
+`osint_core/assist.py` layers an optional LLM over deterministic analysis:
+
+```
+POST /ai/summarize {case_id, focus?}          case:read, audited
+  └─ case_digest(case_id)  → bounded counts/sources/entities/tasks snapshot
+  └─ deterministic_summary(digest)            ← always computed (baseline + fallback)
+  └─ [LLM_ENABLED] llm_chat(SYSTEM_SUMMARY, digest)
+       → JSON {headline, findings, risks, next_steps}, field-validated;
+         on LLMError → deterministic result + degraded_reason
+
+POST /ai/query {question, case_id?}           case:read, audited
+  └─ [LLM_ENABLED] llm_chat(SYSTEM_INTERPRET, question) → {intent, params}
+       _validate_interpretation: intent ∈ 8-value whitelist, params ∈ 4-key whitelist
+  └─ interpret(question)                      ← deterministic keyword fallback
+  └─ execute_query: fixed read-only menu (counts/entities/evidence/tasks/
+       activity/targets/confidence/overview), bounded LIMITs, case-scoped
+```
+
+LLM transport (`llm_chat`): OpenAI-compatible `POST {LLM_BASE_URL}/chat/completions`
+— operator config only (never request input), scheme-checked,
+`follow_redirects=False`, 45 s timeout, 8 000-char response cap, bearer token
+only when `LLM_API_KEY` is set. Every response includes `ai_assisted`,
+`mode` (`deterministic`|`llm`), `model`, `degraded_reason` and a disclaimer;
+the copilot panel tags answers `[AI-assisted · llm]` accordingly. Legacy
+`POST /v3/lab/copilot/{case_id}` (deterministic) is untouched.
+
 ## Persistence: SQLite (dev) / PostgreSQL (production)
 
 `osint_core/persistence.py` exposes a single `Database` API used by the whole domain

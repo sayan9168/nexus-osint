@@ -85,6 +85,14 @@
 - Report bundle carries tasks: JSON, PDF and DOCX show the task table and
   authored collaboration notes
 
+## AI-assisted analysis (Phase 7)
+- `POST /ai/summarize` — case digest → headline / findings / risks / next steps
+- `POST /ai/query` — natural-language question → whitelisted intent → bounded read-only answer
+- Optional LLM (`LLM_ENABLED` + `LLM_BASE_URL`/`LLM_API_KEY`/`LLM_MODEL`) — default OFF; deterministic path always available
+- Every response labelled `ai_assisted` + `mode` (+ `model`, `degraded_reason`) with a disclaimer
+- Whitelist validation of all model output (prompt-injection containment); `ai.*` audit events
+- Copilot panel: NL questions + one-click **Summarize** action
+
 ## Reporting & export
 - Deterministic Markdown reports
 - Deterministic HTML reports

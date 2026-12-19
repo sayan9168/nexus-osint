@@ -164,6 +164,39 @@ primitives, background jobs, graph analysis, and deterministic reporting.
   the same bounds as other tables (100 tasks / 50 notes + overflow note)
   and escape all interpolated text; no active content is emitted.
 
+## AI-assisted analysis controls (Phase 7)
+
+The AI layer (`osint_core/assist.py`, `/api/v1/ai/*`) is **optional
+analytics, never a privileged actor**:
+
+1. **No mandatory LLM.** `LLM_ENABLED=false` (default) serves every
+   endpoint deterministically. Enabling an LLM is an operator decision on
+   env config — the endpoint URL/key are never taken from request input
+   (same trust level as a database DSN).
+2. **The LLM cannot execute anything.** For NL queries its only allowed
+   output is `{intent, params}` validated against whitelists
+   (`ALLOWED_INTENTS` / `ALLOWED_PARAMS`); unknown intents or params are
+   discarded and the deterministic keyword interpreter answers instead.
+   The executor is a fixed menu of read-only, LIMIT-bounded store queries.
+3. **Prompt-injection containment.** Prompts receive a bounded digest
+   (counts/metadata + ≤5 recent evidence rows, ≤15 entity labels), never
+   bulk raw data; model replies are parsed strictly (JSON object or
+   fenced block), length-bounded field-by-field, and unparseable replies
+   trigger the deterministic fallback. Findings are labelled
+   `AI-assisted:` and every response carries `ai_assisted` / `mode` /
+   `model` / disclaimer so analysts can always tell what was
+   machine-generated.
+4. **Transport hardening.** `http(s)` scheme check, redirects **never
+   followed** (a provider cannot bounce the request to an internal host),
+   45 s timeout with 5 s connect, response content capped at 8 000 chars,
+   error messages free of URL/key material.
+5. **Read-only + audited.** Both endpoints require `case:read`, mutate
+   nothing, and write `ai.summarize` / `ai.query` audit events with the
+   interpretation mode for accountability.
+6. **Failure is graceful.** `LLMError` degrades to the deterministic
+   answer with `degraded_reason` — availability of analysis never depends
+   on a model being up.
+
 ## Safe extension rules
 
 Plugins should collect only public or explicitly authorized data, respect provider

@@ -1,5 +1,37 @@
 # Changelog
 
+## [3.13.0] - 2026-12-18 — Phase 7: AI-Assisted Analysis
+### Added
+- **AI-assisted case summarization** — `POST /api/v1/ai/summarize` builds a
+  bounded digest of one case (counts, confidence distribution, source mix,
+  top entities, open tasks) and returns `{headline, findings, risks,
+  next_steps}` with explicit provenance labels: `ai_assisted`, `mode`
+  (`deterministic` | `llm`), `model`, `degraded_reason`, disclaimer.
+- **Natural-language case query** — `POST /api/v1/ai/query` maps a question
+  to a whitelisted intent (`counts`, `entities`, `evidence`, `tasks`,
+  `activity`, `targets`, `confidence`, `overview`) that a fixed read-only
+  executor runs against case data. An optional LLM may only *propose* the
+  `{intent, params}` mapping — it never executes queries, and unknown
+  intents/params are rejected and answered deterministically.
+- **No mandatory LLM dependency** — every capability works without one
+  (deterministic keyword interpreter + rule-based summary). Enabling an
+  LLM is opt-in via `LLM_ENABLED=true` + `LLM_BASE_URL` (+ optional
+  `LLM_API_KEY`, `LLM_MODEL`); failures fall back to the deterministic
+  path with `degraded_reason` instead of erroring.
+- Copilot panel upgraded: asks `/ai/query`, new **Summarize** action, and
+  answers are tagged `[AI-assisted · llm]` when an LLM was used.
+
+### Security
+- LLM transport: operator-configured endpoint only (never request input),
+  http(s) scheme check, redirects **not** followed, 45 s timeout, response
+  byte cap, no key/URL leakage in error messages.
+- Prompt-injection containment: model output is validated against JSON
+  schema/whitelists (`_validate_interpretation`) before anything runs;
+  the executor is a fixed menu of read-only, bounded store queries.
+- AI calls audited (`ai.summarize`, `ai.query`) with interpretation mode.
+
+## [3.12.0] - 2026-12-18 — Phase 6: Case Collaboration, Tasks & Export
+
 ## 3.12.0 — Case Collaboration, Tasks & Export (Phase 6)
 
 ### Case tasks (6.1)

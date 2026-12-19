@@ -55,7 +55,8 @@ export default function Home(){
  async function fetchShadow(){if(!selected||!shadowId) return;try{setShadow(await api(`/v3/lab/shadow/${selected.id}/${encodeURIComponent(shadowId)}`,token))}catch(e:any){setError(e.message)}}
  async function fetchProphet(){if(!selected)return;try{setProphet(await api(`/v3/lab/prophet/${selected.id}?horizon=3`,token))}catch(e:any){setError(e.message)}}
  async function fetchQuantum(){if(!selected||!quantumQ.trim())return;try{setQuantum(await api(`/v3/lab/quantum/${selected.id}`,token,{method:"POST",body:JSON.stringify({query:quantumQ})}))}catch(e:any){setError(e.message)}}
- async function askCopilot(){if(!selected||!copilotQ.trim())return;try{const r=await api(`/v3/lab/copilot/${selected.id}`,token,{method:"POST",body:JSON.stringify({question:copilotQ})}); setCopilotMsgs(m=>[...m,{q:copilotQ,a:r.answer}]); setCopilotQ("")}catch(e:any){setError(e.message)}}
+ async function askCopilot(){if(!selected||!copilotQ.trim())return;try{const r=await api(`/ai/query`,token,{method:"POST",body:JSON.stringify({question:copilotQ,case_id:selected.id})}); const tag=r.ai_assisted?` [AI-assisted · ${r.mode}]`:""; setCopilotMsgs(m=>[...m,{q:copilotQ,a:`${r.answer}${tag}`}]); setCopilotQ("")}catch(e:any){setError(e.message)}}
+ async function askCaseSummary(){if(!selected)return;try{const r=await api(`/ai/summarize`,token,{method:"POST",body:JSON.stringify({case_id:selected.id})}); const bullets=(xs:any[])=>(xs||[]).map((x:string)=>`\u2022 ${x}`).join("\n"); const label=r.ai_assisted?`AI-assisted summary (mode ${r.mode}${r.model?` · ${r.model}`:""})`:`Deterministic summary${r.degraded_reason?` · ${r.degraded_reason}`:""}`; const a=`${r.headline}\n\n${bullets(r.findings)}\n\nRisks:\n${bullets(r.risks)}\n\nNext steps:\n${bullets(r.next_steps)}\n\n[${label}]`; setCopilotMsgs(m=>[...m,{q:"Summarize this case",a}])}catch(e:any){setError(e.message)}}
  async function queryOmni(){if(!omniTarget.trim())return; setOmniBusy(true); try{ const r=await api(`/v3/omni/query`,token,{method:"POST",body:JSON.stringify({target:omniTarget.trim(), target_type:omniType})}); setOmniRes(r);}catch(e:any){setError(e.message)}finally{setOmniBusy(false)}}
  async function fetchOmniCatalog(){try{setOmniCat(await api(`/v3/omni/catalog`,token))}catch(e:any){setError(e.message)}}
 
@@ -748,9 +749,10 @@ export default function Home(){
           </div>
           <div className="p-3 border-t border-[#1a3560] flex gap-2">
             <input value={copilotQ} onChange={e=>setCopilotQ(e.target.value)} onKeyDown={e=>e.key==="Enter"&&askCopilot()} placeholder="Ask copilot…" className="flex-1 px-3 py-3 rounded-xl bg-[#071325] border border-[#1a3560] text-sm outline-none placeholder:text-[#5b7590]"/>
+            <button onClick={askCaseSummary} title="Generate a case summary" className="px-3 py-3 rounded-xl bg-[#7b2cff]/20 border border-[#7b2cff]/50 text-[#c9b8ff] text-sm font-bold">Σ</button>
             <button onClick={askCopilot} className="px-4 py-3 rounded-xl bg-white text-[#02070e] font-bold text-sm">Send</button>
           </div>
-          <div className="px-3 pb-3 text-[11px] font-mono text-[#5b7590]">Deterministic — no external LLM. Answers use only this case's evidence/entities.</div>
+          <div className="px-3 pb-3 text-[11px] font-mono text-[#5b7590]">Answers come from case data only — labelled AI-assisted when an LLM is configured (LLM_ENABLED), deterministic otherwise.</div>
         </div>
       </div>
     )}

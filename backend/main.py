@@ -47,6 +47,8 @@ def permission_for(path,method):
  if path.startswith("/api/v1/adapters"):return "scan:run" if method in {"POST","PUT","PATCH","DELETE"} else "case:read"
  # Phase 6: task mutations are case writes; task listing is a case read
  if path.startswith("/api/v1/tasks"):return "case:write" if method in {"POST","PUT","PATCH","DELETE"} else "case:read"
+ # Phase 7: AI-assisted analysis is read-only (summarize/query never mutate)
+ if path.startswith("/api/v1/ai"):return "case:read"
  return None
 @app.middleware("http")
 async def security_middleware(request:Request,call_next):
