@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import uuid
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
@@ -179,7 +180,9 @@ def test_shodan_ok_with_faked_provider(client, admin_headers, case_id, monkeypat
     import osint_core.adapters.shodan as mod
 
     async def fake_get(url, **kwargs):
-        assert "api.shodan.io" in url and "test-key" in url
+        parsed = urlparse(url)
+        assert parsed.hostname == "api.shodan.io"  # structured, not substring
+        assert parse_qs(parsed.query).get("key") == ["test-key"]
         return _resp(200, {
             "ip_str": "8.8.8.8", "org": "Google", "asn": "AS15169",
             "ports": [53, 443], "hostnames": ["dns.google"], "vulns": ["CVE-TEST"],
@@ -233,7 +236,7 @@ def test_censys_ok_with_faked_provider(client, admin_headers, monkeypatch):
     import osint_core.adapters.censys as mod
 
     async def fake_get(url, **kwargs):
-        assert "search.censys.io" in url
+        assert urlparse(url).hostname == "search.censys.io"  # structured
         return _resp(200, {"result": {"total": 1, "hits": [
             {"ip": "8.8.8.8", "autonomous_system": {"asn": 15169},
              "location": {"country_code": "US"}, "services": [{"port": 443}]},
@@ -307,10 +310,11 @@ def test_socmint_partial_sweep(client, admin_headers, monkeypatch):
     import osint_core.adapters.socmint as mod
 
     async def fake_get(url, **kwargs):
-        if "api.github.com" in url:
+        host = urlparse(url).hostname  # structured dispatch, not substring
+        if host == "api.github.com":
             return _resp(200, {"login": "octocat", "name": "The Octocat",
                                "public_repos": 8, "followers": 4000})
-        if "gitlab.com" in url:
+        if host == "gitlab.com":
             return _resp(200, [])
         return _resp(404)
 
@@ -362,8 +366,8 @@ def test_typosquat_generation_is_deterministic_and_bounded():
     second = generate_candidates("example.com")
     assert first == second
     assert len(first) <= 40
-    assert "example.com" not in first
-    assert "example.net" in first  # TLD rotation
+    assert not any(c == "example.com" for c in first)
+    assert any(c == "example.net" for c in first)  # TLD rotation
     assert any(c.startswith("www.") for c in first)
 
 
