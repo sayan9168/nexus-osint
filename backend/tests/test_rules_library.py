@@ -129,7 +129,7 @@ def test_predicate_corroborated_and_single_source_entity():
 
     corroborated = PREDICATES["corroborated_entity"](_ctx(evidence=[a, b, solo]))
     assert len(corroborated) == 1
-    assert "example.com" in corroborated[0]["detail"]
+    assert corroborated[0]["entities"] == ["example.com"]
     assert "2 sources" in corroborated[0]["detail"]
 
     # opt-in flag: off by default
@@ -138,7 +138,8 @@ def test_predicate_corroborated_and_single_source_entity():
     singles = PREDICATES["single_source_entity"](flagged)
     # solo.com and the ip 1.2.3.4 each rest on a single source
     assert len(singles) == 2
-    assert "solo.com" in singles[0]["detail"] + singles[1]["detail"]
+    assert any(f["entities"] == ["solo.com"] for f in singles)
+    assert any(f["entities"] == ["1.2.3.4"] for f in singles)
 
 
 def test_predicate_conflicting_addresses():
@@ -172,7 +173,7 @@ def test_predicate_cross_domain_redirect_and_insecure_scheme():
 
     hops = PREDICATES["cross_domain_redirect"](_ctx(evidence=[hop, same_host]))
     assert len(hops) == 1
-    assert "login.evil.net" in hops[0]["detail"]
+    assert hops[0]["entities"] == ["login.evil.net"]
 
     insecure = PREDICATES["insecure_scheme"](_ctx(evidence=[hop, plain]))
     assert len(insecure) == 1
@@ -252,7 +253,7 @@ def test_predicate_evidence_gap():
     missing = PREDICATES["evidence_gap"](_ctx(
         evidence=[], params={"expected_sources": "crt.sh, dns-rdap"}))
     assert len(missing) == 1
-    assert "crt.sh" in missing[0]["detail"] and "dns-rdap" in missing[0]["detail"]
+    assert missing[0]["detail"] == "coverage gap: no observations from crt.sh, dns-rdap"
 
     covered = PREDICATES["evidence_gap"](_ctx(
         evidence=[Evidence(source="crt.sh", target="example.com", data={"count": 1})],
