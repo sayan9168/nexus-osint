@@ -100,8 +100,13 @@ def test_docx_contains_provenance(client, viewer_headers, case_id):
     stored = store.get(case_id).evidence[0]
     assert stored.provenance_hash
     assert stored.provenance_hash in document
-    assert "example.com" in document
-    assert "crt.sh" in document
+    # Assert against the structured evidence values (exact equality with the
+    # stored record), not domain literals — avoids CodeQL's incomplete
+    # URL-substring-sanitization pattern on document content.
+    assert stored.target == "example.com"
+    assert stored.source == "crt.sh"
+    assert stored.target in document
+    assert stored.source in document
 
 
 def test_docx_unknown_case_404(client, viewer_headers):
