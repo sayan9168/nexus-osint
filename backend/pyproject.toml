@@ -1,0 +1,22 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Every CI/local `pytest` run enforces the coverage gate (Phase 1.7).
+# Sources are application packages only — test modules are omitted.
+addopts = """
+--cov=osint_core --cov=api --cov=db --cov=config --cov=main
+--cov=transforms --cov=workers --cov=agents
+--cov-report=term-missing --cov-report=xml
+--cov-fail-under=70
+"""
+
+[tool.coverage.run]
+branch = false
+omit = ["tests/*", "alembic/*", ".venv/*"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+]

@@ -6,7 +6,7 @@
 
 A security-focused, open-source intelligence platform for authorized investigations. NEXUS-OSINT combines case management, evidence provenance, public-source collection, relationship analysis, 3D visualization, spatial intelligence, and reproducible reporting in one investigation workspace.
 
-[![License](https://img.shields.io/badge/License-Sayanox%20v1.1-cyan)](./LICENSE)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue)](./LICENSE)
 [![Backend](https://img.shields.io/badge/Backend-FastAPI-009688)](https://fastapi.tiangolo.com/)
 [![Frontend](https://img.shields.io/badge/Frontend-Next.js-111111)](https://nextjs.org/)
 [![Language](https://img.shields.io/badge/Language-Python%203.11%2B-3776AB)](https://www.python.org/)
@@ -53,7 +53,7 @@ Evidence Snapshots              Investigation Graph
              Spatial Intelligence
                      │
                      ▼
-          Reports / JSON / Case Bundle
+     Reports / MD / HTML / JSON / PDF / DOCX
 ```
 
 ---
@@ -107,6 +107,110 @@ Current source families include:
 
 Availability, rate limits, API keys, attribution requirements, and provider terms vary by source. NEXUS does not claim that every source is continuously available.
 
+### Source Adapters (Phase 5)
+
+A unified adapter catalog (`/adapters`) with eight adapters behind one
+consent- and audit-aware API:
+
+| Adapter | Category | Gate | Notes |
+|---|---|---|---|
+| Shodan | passive | `SHODAN_API_KEY` | Host info (IP) + DNS/domain data |
+| Censys | passive | `CENSYS_API_ID` + `CENSYS_SECRET` | Host search (Basic auth) |
+| Have I Been Pwned | passive | `HIBP_API_KEY` | Breach **metadata** only — never the leaked data |
+| DeHashed | passive | `DEHASHED_EMAIL` + `DEHASHED_API_KEY` | Breach search; passwords/hashes always redacted |
+| SOCMINT | passive | none | GitHub/GitLab/HN **public APIs**, rate limits honoured |
+| Typosquat | passive | none | Deterministic lookalikes + bounded DNS resolution |
+| EXIF | active | `authorized=true` | SSRF-preflighted image fetch, 8 MB cap, geotag privacy note |
+| Nmap | active | `NEXUS_NMAP_ENABLED` + `authorized=true` | Connect scan, top ports ≤1000, public targets only, audited |
+
+Paid adapters **degrade gracefully** when their keys are missing (HTTP 200
+with `status: "degraded"` naming the env var) — the platform never fails
+closed on an absent key. Every run is audited (`adapter.run` /
+`active_scan`), every outbound request passes the SSRF preflight, and
+successful runs persist provenance-hashed evidence into the case.
+
+### AI-Assisted Analysis (Phase 7)
+
+Two read-only endpoints help analysts work a case faster — **no LLM
+required**:
+
+```bash
+# Case summary (headline / findings / risks / next steps)
+curl -X POST http://localhost:8000/api/v1/ai/summarize \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"case_id": "<uuid>", "focus": "DNS exposure"}'
+
+# Natural-language question over case data
+curl -X POST http://localhost:8000/api/v1/ai/query \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"question": "how much evidence do we have", "case_id": "<uuid>"}'
+```
+
+| Env var | Default | Purpose |
+|---------|---------|---------|
+| `LLM_ENABLED` | `false` | Opt in to LLM-assisted interpretation/summaries |
+| `LLM_BASE_URL` | `http://localhost:11434/v1` | OpenAI-compatible endpoint (Ollama, vLLM, …) |
+| `LLM_API_KEY` | *(empty)* | Optional bearer token for the endpoint |
+| `LLM_MODEL` | `qwen2.5:72b` | Model name sent to the endpoint |
+
+Behaviour:
+
+* **Default (no LLM)**: deterministic keyword interpreter + rule-based
+  summary — same endpoints, `mode: "deterministic"`.
+* **With `LLM_ENABLED=true`**: the LLM may map questions to a *whitelisted*
+  intent and draft summaries; both are validated, labelled
+  `ai_assisted: true`, and any LLM failure falls back to the deterministic
+  path with `degraded_reason` (never a hard error).
+* Every answer carries `ai_assisted`, `mode`, `model` and a disclaimer, and
+  both calls are audited — see `docs/SECURITY_BOUNDARIES.md` for the
+  prompt-injection and trust model.
+
+## Integrations, Webhooks & Plugins (Phase 8)
+
+**Webhooks** (admin-only) — signed, SSRF-preflighted notifications:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/webhooks \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"url": "https://hooks.example.com/nexus", "events": ["case.created", "task.done"]}'
+```
+Deliveries carry `X-Nexus-Signature: t=<unix>,s=<hmac-sha256>` over
+`t.body` (per-hook secret) plus `X-Nexus-Event`. Events: `case.created`,
+`evidence.created`, `task.done`. Config is `source:manage` (admin).
+
+**External exports** — MISP / TheHive / Elasticsearch:
+
+| Env var | Purpose |
+|---------|---------|
+| `MISP_URL`, `MISP_API_KEY` | MISP event export (`POST /api/v1/integrations/misp/export`) |
+| `THEHIVE_URL`, `THEHIVE_API_KEY` | TheHive case + observables export |
+| `ELASTIC_URL`, `ELASTIC_API_KEY` | Elasticsearch `_bulk` evidence index |
+
+Unconfigured → `200 {"status": "degraded"}` with **no data sent**;
+configured → SSRF-preflighted POST, every attempt audited
+(`integration.export`). `GET /api/v1/integrations/status` shows state.
+
+**Plugin SDK** — drop adapter plugins into `NEXUS_PLUGIN_DIR`
+(`PLUGIN_API_VERSION = 1` + `ADAPTERS = [...]`); they register into the
+source-registry with the same SSRF/audit/attribution layers as built-ins.
+See `docs/PLUGIN_SDK.md`.
+
+**OpenAPI** — full tag catalogue at `/openapi.json`, interactive docs at
+`/docs`, ReDoc at `/redoc`.
+
+## Case Collaboration (Phase 6)
+
+- **Case tasks** — status workflow (open → in progress → done), priority,
+  optional assignee (existing users only), one-click status cycling in the
+  Tasks tab; every change is audit-trailed on the case.
+- **Note authorship** — every collaboration note is attributed to the
+  acting user (from the verified session, never client text).
+- **Activity feed** — `GET /api/v1/cases/{id}/activity` returns the
+  case-scoped audit trail: lifecycle, notes and task events in one query.
+- **Portable bundle v2.2** — export/import round-trips tasks and note
+  authors; legacy 2.0 bundles still import; the JSON/PDF/DOCX report
+  bundle carries the same task table and authored notes.
+
 ### 3D Investigation Interface
 
 - Interactive Three.js globe
@@ -122,6 +226,18 @@ Availability, rate limits, API keys, attribution requirements, and provider term
 - Spatial source registry
 
 The spatial module models **events, infrastructure, geographic context, and public signals**. It does not provide facial recognition or covert named-person tracking.
+
+### 2D Graph, Timeline & Dashboards
+
+- **2D relationship graph** (`/graph2d`) — React Flow view of the platform
+  graph with a deterministic layout, click-to-inspect nodes, edge-type
+  labels, mini-map, and bounded rendering (300 nodes / 600 edges max).
+- **Case timeline** (`/timeline`) — newest-first evidence timeline with
+  source badges, confidence, data summaries and full provenance hashes,
+  plus one-click report downloads in every format.
+- **Usage dashboard** (`/dashboard`) — aggregate platform metrics (cases,
+  evidence mix, feedback verdicts, jobs, agent runs, audit windows, roles)
+  as stat cards and bar charts. Counts only — no case content.
 
 ### Evidence & Auditability
 
@@ -164,7 +280,7 @@ The platform includes:
 - Structured logging
 - CORS allowlisting
 - Request-size controls
-- Rate limiting
+- Distributed sliding-window rate limiting (Redis when Celery/Redis is enabled, in-memory fallback for dev)
 - Security headers and CSP
 - Public-address/SSRF preflight controls for network collectors
 - Health and platform metrics endpoints
@@ -214,11 +330,13 @@ The repository also contains extension foundations for plugins, workflows, analy
 | API | FastAPI / Python 3.11+ |
 | Validation | Pydantic |
 | HTTP | HTTPX |
-| Database | SQLite persistence layer with WAL/foreign-key support |
+| Database | SQLite (dev default) / PostgreSQL (production) via one portable persistence layer, Alembic migrations |
 | Jobs | ThreadPoolExecutor with optional Celery + Redis |
 | Authentication | JWT + password hashing |
 | Frontend | Next.js + TypeScript |
 | 3D | Three.js |
+| 2D Graph | React Flow (`@xyflow/react`) |
+| Report exports | ReportLab (PDF), python-docx (DOCX) |
 | Logging | Structured logging |
 | Deployment | Docker / Docker Compose |
 | CI | GitHub Actions |
@@ -347,7 +465,10 @@ Start from the supplied template:
 cp .env.example .env
 ```
 
-Important settings include JWT configuration, CORS origins, database location, optional Redis/Celery settings, and optional public-source credentials.
+Important settings include `APP_ENV` (development/production), JWT configuration, CORS origins,
+database backend (`NEXUS_DB_BACKEND` / `DATABASE_URL`), rate-limit budget
+(`NEXUS_RATE_LIMIT_PER_MINUTE`), image tag (`IMAGE_TAG`), optional Redis/Celery settings, and
+optional public-source credentials.
 
 Never commit secrets to Git.
 
@@ -360,6 +481,23 @@ For a production-style local environment:
 ```bash
 docker compose -f docker-compose.production.yml up --build
 ```
+
+Production compose defaults (all overridable via `.env`):
+
+- **PostgreSQL 16** is the database (`NEXUS_DB_BACKEND=postgresql`, `DATABASE_URL` injected
+  automatically). Apply the versioned schema before first start:
+
+  ```bash
+  docker compose -f docker-compose.production.yml exec backend alembic upgrade head
+  ```
+
+  SQLite remains the zero-dependency default for local development.
+- `APP_ENV=production` — the backend **refuses to start** with a default or short
+  `NEXUS_JWT_SECRET` (generate one with `python -c "import secrets; print(secrets.token_urlsafe(48))"`).
+- Container images are pinned via `IMAGE_TAG` (never `:latest`) — set it to a release
+  tag or commit SHA.
+- Redis-backed distributed rate limiting and Celery job dispatch are enabled by default
+  (`NEXUS_USE_CELERY=true`).
 
 For a Celery worker when Redis/Celery execution is enabled:
 
@@ -431,6 +569,10 @@ The API is organized into versioned functional areas.
 /api/v1/platform/cases/{case_id}/export.json
 /api/v1/platform/jobs
 /api/v1/platform/metrics
+/api/v1/platform/audit
+/api/v1/platform/audit/verify
+/api/v1/platform/audit/export?format=json|csv
+/api/audit/export?format=json|csv          (alias)
 ```
 
 ### V3
@@ -534,16 +676,17 @@ NEXUS is designed for **authorized, public-source intelligence work**.
 
 ### Included safeguards
 
-- JWT authentication
+- JWT authentication with **startup enforcement**: `APP_ENV=production` refuses a default,
+  missing, or short (`< 32` chars) `NEXUS_JWT_SECRET`
 - RBAC permissions
 - Case authorization checks
-- Audit logging
+- Audit logging (tamper-evident hash chain) with JSON/CSV export
 - Evidence provenance
 - Hash-based evidence snapshots
 - Bounded network timeouts
 - Result-size limits
 - Request-size controls
-- Rate limiting
+- Distributed sliding-window rate limiting (Redis in production, in-memory for dev)
 - CORS allowlisting
 - Security headers/CSP
 - SSRF/public-address preflight for applicable collectors
@@ -595,7 +738,12 @@ Supported report formats include:
 - Markdown
 - HTML
 - JSON
+- PDF (print-ready, full provenance hashes)
+- DOCX (editable analyst document)
 - Case bundle JSON for portable investigations
+
+All formats are rendered from the same evidence bundle, so facts,
+timestamps and SHA-256 provenance hashes are identical across exports.
 
 Reports are intended to preserve enough context for another analyst to understand the evidence, sources, timestamps, relationships, and limitations behind a conclusion.
 
@@ -629,8 +777,12 @@ Run backend tests from the backend directory:
 
 ```bash
 cd backend
+pip install -r requirements-dev.txt   # pytest + pytest-cov
 pytest -q
 ```
+
+Every `pytest` run enforces the coverage gate (`--cov-fail-under=70`, currently ~78%);
+coverage is reported to the terminal, `backend/coverage.xml`, and Codecov on CI.
 
 Compile-check Python modules when making low-level changes:
 
@@ -659,7 +811,7 @@ make audit   # pip-audit + npm audit
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `NEXUS-OSINT CI` | push, PR, manual | Byte-compile + `pytest` + `pip-audit` (backend), ESLint + `tsc` + `next build` + `npm audit` (frontend), agent compile check, compose validation and cached image builds, funnelled into a single `CI gate` check |
+| `NEXUS-OSINT CI` | push, PR, manual | Byte-compile + `pytest` with a ≥70% coverage gate + `pip-audit` + Codecov upload (backend), ESLint + `tsc` + `next build` + `npm audit` (frontend), agent compile check, compose validation and cached image builds, funnelled into a single `CI gate` check |
 | `NEXUS-OSINT CD` | tag `v*.*.*` | Publishes backend/frontend images to GHCR with SBOM + provenance, Trivy scan, GitHub release |
 | `CodeQL` | push, PR, weekly | Static analysis for Python and TypeScript |
 | `Security` | PR, weekly | Dependency review, scheduled `pip-audit` / `npm audit`, advisory agent audit |
@@ -701,6 +853,44 @@ NEXUS follows these principles:
 - [x] Public source registry
 - [x] Public signal fusion
 
+### Automation Engine
+
+- [x] Multi-agent orchestration (Collector, Correlator, Analyst, Validator, Reporter)
+- [x] Publisher/subscriber follow-up pipeline (bounded depth + budget)
+- [x] Pre-categorized YAML playbooks (brand protection, phishing, exposed AI infra)
+- [x] Human-in-the-loop evidence verification (confirm/reject → bounded confidence)
+- [x] 15+ YAML correlation rules over named predicates (18 shipped)
+- [x] Entity resolution (deterministic canonicalization + alias-preserving clusters)
+- [x] Cross-platform identity correlation (bounded, explainable confidence)
+- [x] Multi-factor confidence scoring with factor-by-factor explain API
+- [ ] LLM-assisted playbook authoring
+
+### Visualization & Reporting
+
+- [x] 2D relationship graph (React Flow, bounded rendering)
+- [x] Case timeline view with provenance per event
+- [x] PDF and DOCX report exports (same bundle as MD/HTML/JSON)
+- [x] Usage dashboard (aggregate metrics, counts only)
+- [ ] Collaborative case notes and tasks
+- [ ] Scheduled report delivery
+
+### Source Adapters
+
+- [x] Shodan / Censys / HIBP / DeHashed adapters (env-gated, graceful degradation)
+- [x] SOCMINT public-API presence sweep (rate-limit aware)
+- [x] Typosquat detection (deterministic generation + DNS resolution)
+- [x] EXIF extraction (SSRF-preflighted, consent-gated)
+- [x] Consented Nmap scanning (env + consent + public-target gates)
+
+### Case Collaboration
+
+- [x] Case tasks (status workflow, priorities, assignees, audit trail)
+- [x] Note authorship (session-attributed)
+- [x] Case activity feed (audit trail scoped to the case)
+- [x] Bundle export/import v2.2 (tasks + note authors round-trip)
+- [ ] Real-time collaborative editing
+- [ ] Scheduled report delivery
+
 ### Spatial Platform
 
 - [x] 3D globe
@@ -725,7 +915,7 @@ NEXUS follows these principles:
 - [x] Rate limiting
 - [x] Security headers
 - [x] Docker deployment foundation
-- [ ] Distributed rate limiting
+- [x] Distributed rate limiting
 - [ ] Prometheus/OpenTelemetry observability
 - [ ] Hardened plugin sandbox
 - [ ] Signed plugin marketplace
@@ -753,7 +943,15 @@ Please open an issue before large architectural changes so the design can be dis
 
 ## License
 
-NEXUS-OSINT is distributed under the repository's **Sayanox v1.1** license. See [`LICENSE`](./LICENSE) for the complete terms.
+NEXUS-OSINT is distributed under the **Apache License, Version 2.0**. See [`LICENSE`](./LICENSE) for the complete terms.
+
+```
+Copyright (c) 2026 Sayan (sayan9168)
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+```
 
 ---
 

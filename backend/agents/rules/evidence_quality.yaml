@@ -1,0 +1,38 @@
+# Evidence quality and corroboration rules.
+- name: degraded_sources
+  description: Track partial collection failures so gaps are visible.
+  predicate: collection_errors
+  severity: info
+  confidence: 0.5
+
+- name: stale_collection
+  description: Observations older than the freshness budget need re-collection.
+  predicate: stale_observation
+  severity: info
+  confidence: 0.45
+  params:
+    max_age_days: "30"
+
+- name: corroborated_signals
+  description: Entities seen by multiple independent sources are stronger leads.
+  predicate: corroborated_entity
+  severity: info
+  confidence: 0.7
+  params:
+    min_sources: "2"
+
+- name: weak_single_sources
+  description: Entities resting on exactly one source (opt-in caution flag).
+  predicate: single_source_entity
+  severity: info
+  confidence: 0.4
+  params:
+    warn_single_source: "true"
+
+- name: coverage_gaps
+  description: Expected sources that produced no observations at all.
+  predicate: evidence_gap
+  severity: info
+  confidence: 0.5
+  params:
+    expected_sources: "crt.sh,dns-rdap"

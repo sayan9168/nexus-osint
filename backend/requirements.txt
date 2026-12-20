@@ -8,7 +8,7 @@ redis==5.0.7
 celery==5.4.0
 httpx==0.27.0
 aiohttp==3.14.4
-dnspython==2.9.1
+dnspython==2.9.2
 python-whois==0.9.4
 qdrant-client==1.9.1
 websockets==11.0.3
@@ -18,3 +18,14 @@ passlib[bcrypt]==1.7.4
 structlog==24.2.0
 tenacity==8.4.1
 sgp4==2.24
+# Production database (PostgreSQL) + schema migrations
+psycopg[binary]==3.3.10
+alembic==1.20.1
+SQLAlchemy==2.1.10
+# Automation-engine playbook configuration
+PyYAML==6.0.5
+# Report exports (Phase 4): PDF + DOCX
+reportlab==5.1.3
+python-docx==1.2.0
+# Phase 5: EXIF extraction
+pillow==13.0.0

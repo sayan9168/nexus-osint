@@ -23,6 +23,14 @@ def list_events(limit: int = 100):
     limit = max(1, min(limit, 500))
     return [dict(r) for r in db.execute("SELECT * FROM audit_events ORDER BY created_at DESC,id DESC LIMIT ?", (limit,))]
 
+EXPORT_COLUMNS = ("id", "created_at", "actor", "action", "resource", "metadata", "previous_hash", "event_hash")
+
+def export_events(limit: int = 10000):
+    """Chronological (oldest-first) audit events for export, capped at 100k."""
+    limit = max(1, min(int(limit), 100_000))
+    return [dict(r) for r in db.execute(
+        "SELECT * FROM audit_events ORDER BY created_at ASC,id ASC LIMIT ?", (limit,))]
+
 def verify_chain() -> dict:
     rows = db.execute("SELECT * FROM audit_events ORDER BY created_at ASC,id ASC")
     previous = "GENESIS"

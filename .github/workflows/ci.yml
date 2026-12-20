@@ -47,13 +47,30 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pytest pip-audit
+          pip install -r requirements-dev.txt pip-audit
 
       - name: Byte-compile sources
         run: python -m compileall -q .
 
-      - name: Tests
-        run: pytest -q
+      # pytest runs with the coverage gate from pyproject.toml (>= 70%).
+      - name: Tests (with coverage gate)
+        # On failure, surface every FAILED/ERROR test as a check annotation so
+        # the diagnosis is visible in the PR UI even when raw logs are remote.
+        run: |
+          rc=0
+          pytest -q > pytest-out.txt 2>&1 || rc=$?
+          cat pytest-out.txt
+          if [ "$rc" -ne 0 ]; then
+            grep -E '^(FAILED|ERROR) ' pytest-out.txt | sed -e 's/%/%25/g' -e 's/^/::error::/' || true
+          fi
+          exit "$rc"
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          files: backend/coverage.xml
+          fail_ci_if_error: false
+          token: ${{ secrets.CODECOV_TOKEN }}
 
       - name: Dependency audit (fails on known CVEs)
         run: pip-audit -r requirements.txt --progress-spinner off

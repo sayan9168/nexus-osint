@@ -1,0 +1,27 @@
+# Codecov configuration for NEXUS-OSINT.
+# The pytest gate (backend/pyproject.toml) enforces >= 70% project coverage;
+# these statuses mirror that target for PR reporting.
+coverage:
+  precision: 1
+  round: down
+  range: "70...100"
+  status:
+    project:
+      default:
+        target: 70%
+        threshold: 1%
+    patch:
+      default:
+        target: 70%
+        threshold: 1%
+
+comment:
+  layout: "reach,diff,flags,files"
+  behavior: default
+  require_changes: false
+
+ignore:
+  - "backend/tests/**"
+  - "backend/alembic/**"
+  - "frontend/**"
+  - "agent/**"
